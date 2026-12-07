@@ -1,7 +1,8 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=4';
+import * as face from './face.js?v=7';
+import { ScanViz } from './scanviz.js?v=7';
 
 const PEOPLE = {
   manasvi:  { id: 'manasvi', name: 'M. Noronha', full: 'Manasvi Noronha', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'MN' },
@@ -70,7 +71,6 @@ const clr = cl => `<span class="clr${cl >= 3 ? ' hi' : ''}">CL ${cl}</span>`;
 const FACE = (c = '#F9F9F9', o = 1) => `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="1.6" stroke-linecap="round"><path d="M1 6V1h5M16 1h5v5M1 16v5h5M16 21h5v-5"/><circle cx="8" cy="9" r=".8" fill="${c}"/><circle cx="14" cy="9" r=".8" fill="${c}"/><path d="M8 14.5c1.6 1.4 4.4 1.4 6 0"/></svg>`;
 const LOCK = (o = .5) => `<svg width="16" height="18" viewBox="0 0 14 16" fill="none" stroke="#F9F9F9" stroke-opacity="${o}" stroke-width="1.5"><rect x="1" y="7" width="12" height="8" rx="2"/><path d="M4 7V4.8a3 3 0 0 1 6 0V7"/></svg>`;
 const CHECK = (o = .55) => `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#F9F9F9" stroke-opacity="${o}"><circle cx="11" cy="11" r="10" stroke-width="1.4"/><path d="M6.5 11.2l3 3 6-6.4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const BRACKETS = `<svg class="brk" viewBox="0 0 180 200" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 26V2H26M154 2H178V26M2 174V198H26M154 198H178V174"/></svg>`;
 const card = (x, y, w, h, hd, sub, inner = '', arrow = true) =>
   `<div class="card" style="${px(x, y, w, h)}">${hd ? `<div class="hd">${hd}</div>` : ''}${sub ? `<div class="sub lbl">${sub}</div>` : ''}${arrow ? '<div class="arrow">↗</div>' : ''}${inner}</div>`;
 const stat = (x, y, n, label, c) => `<div class="stat glass" style="${px(x, y)}"><i style="background:${c}"></i><b>${n}</b><em>${label}</em></div>`;
@@ -336,7 +336,7 @@ SCREENS.setup = () => {
   return `<div class="logo" style="${px(56, 44)}">SWARM</div><div class="floorb" style="${px(190, 50)}">Face setup</div>
   <div class="h1" style="${px(56, 118)}">Set up faces</div>
   <div class="abs lbl" style="${px(58, 196)}">Look at the tablet and add 3 to 5 samples per person · samples stay on this tablet</div>
-  <div class="cam big" id="scam"><video id="svid" playsinline muted autoplay></video><canvas id="scv"></canvas>
+  <div class="cam big" id="scam"><video id="svid" playsinline muted autoplay></video>
     <div class="camlbl"><i id="sdot"></i><span id="stxt">STARTING CAMERA</span></div></div>
   ${person(PEOPLE.manasvi, 252)}${person(PEOPLE.maitreyi, 492)}
   <div class="card" style="${px(1000, 732, 864, 196)}"><div class="hd">Live match</div><div class="sub lbl">Threshold ${face.THRESHOLD} · ${STANDALONE ? 'home-screen app' : 'browser'}</div>
@@ -409,21 +409,23 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
   return new Promise(resolve => {
     closeLayer('.layer');
     const dim = document.createElement('div'); dim.className = 'dim layer';
-    const pop = document.createElement('div'); pop.className = 'pop layer'; pop.dataset.state = 'scan'; pop.style.top = '250px';
+    const pop = document.createElement('div'); pop.className = 'pop layer'; pop.dataset.state = 'scan'; pop.style.top = '210px';
     pop.innerHTML = `
-      <div class="cam" id="pcam"><video id="pvid" playsinline muted autoplay></video><canvas id="pcv"></canvas>
-        <div class="guide"></div>${BRACKETS}<div class="scan"></div>
+      <div class="cam" id="pcam"><video id="pvid" playsinline muted autoplay></video>
         <div class="camlbl"><i></i><span id="ptxt">STARTING CAMERA</span></div></div>
-      <div class="abs" id="ptitle" style="${px(24, 342)};font:300 34px var(--sans)"></div>
-      <div class="abs lbl" id="psub" style="${px(26, 396, 440)}"></div>
-      <div class="abs" id="pclr" style="${px(488, 352)}"></div>
+      <div class="abs" id="ptitle" style="${px(24, 454)};font:300 34px var(--sans)"></div>
+      <div class="abs lbl" id="psub" style="${px(26, 508, 560)}"></div>
+      <div class="abs" id="pclr" style="${px(648, 464)}"></div>
       <div class="pbar"><i id="pbar"></i></div>
-      <div class="abs" id="pfoot" style="${px(24, 460, 512)};font:400 15px var(--sans);opacity:.7"></div>
-      <div class="abs lbl" id="pnote" style="${px(24, 496)};font-size:10px;opacity:.6">Face data stays on this tablet</div>
+      <div class="abs" id="pfoot" style="${px(24, 570, 672)};font:400 15px var(--sans);opacity:.7"></div>
+      <div class="abs lbl" id="pnote" style="${px(24, 606)};font-size:10px;opacity:.6">Face data stays on this tablet</div>
       <div class="pbtns" id="pbtns"></div>`;
     overlay.append(dim, pop);
     bands(overlay);
     const $ = id => pop.querySelector('#' + id);
+    const viz = new ScanViz($('pcam'));
+    viz.start($('pvid'));
+    const setSt = st => { pop.dataset.state = st; viz.setState(st); };
     let run = 0;  // bumps to cancel any running detection loop
     const text = (title, sub, foot = '') => { $('ptitle').textContent = title; $('psub').textContent = sub; $('pfoot').textContent = foot; };
     const buttons = list => {
@@ -431,11 +433,11 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       $('pbtns').innerHTML = list.map((b, i) => `<button class="btn ${b[2] || 'dk'}" data-i="${i}">${b[0]}</button>`).join('');
       $('pbtns').querySelectorAll('button').forEach((el, i) => (el.onclick = list[i][1]));
     };
-    const finish = async v => { run++; face.stopCamera(); pop.classList.add('out'); await sleep(220); closeLayer('.layer'); resolve(v); };
+    const finish = async v => { run++; viz.hold(); face.stopCamera(); setTimeout(() => viz.stop(), 400); pop.classList.add('out'); await sleep(220); closeLayer('.layer'); resolve(v); };
     const cancelBtn = ['Cancel', () => finish(null)];
-    const fail = (title, sub) => { run++; face.stopCamera(); pop.dataset.state = 'deny'; text(title, sub); $('pclr').innerHTML = ''; buttons([['Try again', start, 'or'], cancelBtn]); };
+    const fail = (title, sub) => { run++; viz.hold(); face.stopCamera(); setSt('deny'); text(title, sub); $('pclr').innerHTML = ''; buttons([['Try again', start, 'or'], cancelBtn]); };
     const manual = () => {
-      run++; face.stopCamera(); pop.dataset.state = 'scan';
+      run++; viz.hold(); face.stopCamera(); setSt('scan');
       text('Choose who is holding the tablet', 'Manual fallback for the demo');
       buttons([['Manasvi Noronha', () => success('manasvi')], ['Maitreyi Verma', () => success('maitreyi')], cancelBtn]);
     };
@@ -444,17 +446,17 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
     $('pcam').addEventListener('click', () => { const n = Date.now(); taps = taps.filter(t => n - t < 900); taps.push(n); if (taps.length >= 3) { taps = []; manual(); } });
 
     async function success(id) {
-      run++; face.stopCamera();
+      run++; viz.hold(); face.stopCamera();
       const p = PEOPLE[id];
       $('pclr').innerHTML = clr(p.cl);
       if (mode === 'sign' && p.cl < need) {
-        pop.dataset.state = 'deny';
+        setSt('deny');
         $('ptxt').textContent = `${p.name.toUpperCase()} · NO SIGN-OFF`;
         text(p.name, `Clearance ${p.cl} · needs clearance ${need} to sign`);
         buttons([['Try again', start, 'or'], cancelBtn]);
         return;
       }
-      pop.dataset.state = 'match';
+      setSt('match');
       buttons([]);
       $('ptxt').textContent = `MATCH · ${p.name.toUpperCase()}`;
       if (mode === 'login') {
@@ -471,7 +473,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
 
     async function start() {
       const my = ++run;
-      pop.dataset.state = 'scan'; $('pclr').innerHTML = ''; $('psub').style.color = ''; buttons([]);
+      setSt('scan'); viz.resume(); $('pclr').innerHTML = ''; $('psub').style.color = ''; buttons([]);
       $('pbar').style.width = '4%';
       if (mode === 'login') text('Checking your face', 'Hold the tablet at eye level', 'Signing you in to Floor B.');
       else text(signTitle ? 'Confirm it’s you' : 'Checking your face', `Clearance ${need} needed to sign`, signTitle);
@@ -480,7 +482,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       if (my !== run) return;
       const m = face.matcher();
       if (!m) {
-        run++; pop.dataset.state = 'deny'; $('ptxt').textContent = 'NO FACE SAMPLES';
+        run++; setSt('deny'); $('ptxt').textContent = 'NO FACE SAMPLES';
         text(STANDALONE ? 'No faces set up in this app' : 'No faces set up yet', STANDALONE ? 'The home-screen app keeps its own data · set up here once' : 'Set up faces once on this tablet');
         buttons([['Set up faces', () => { finish(null); go('setup'); }, 'or'], ['Choose person', manual], cancelBtn]);
         return;
@@ -491,7 +493,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       while (my === run) {
         const d = await face.detect($('pvid')).catch(() => null);
         if (my !== run) break;
-        face.drawLandmarks($('pcv'), $('pvid'), d);
+        viz.setDetection(d);
         const el = performance.now() - t0;
         $('pbar').style.width = `${Math.min(90, 4 + el / 200)}%`;
         if (d) {
@@ -515,17 +517,18 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
 }
 
 // ---------- setup screen loop
-let setupRun = 0, lastDet = null;
+let setupRun = 0, lastDet = null, setupViz = null;
 async function setupLoop() {
   const my = ++setupRun;
-  const vid = document.getElementById('svid'), cv = document.getElementById('scv'), txt = document.getElementById('stxt');
+  const vid = document.getElementById('svid'), txt = document.getElementById('stxt');
+  setupViz?.stop(); setupViz = new ScanViz(document.getElementById('scam')); setupViz.start(vid);
   try { await face.load(); if (my !== setupRun) return; txt.textContent = 'CAMERA'; await face.startCamera(vid); }
   catch (e) { txt.textContent = 'CAMERA OR MODELS UNAVAILABLE'; return; }
   while (my === setupRun) {
     const d = await face.detect(vid).catch(() => null);
     if (my !== setupRun) break;
     lastDet = d;
-    face.drawLandmarks(cv, vid, d);
+    setupViz.setDetection(d);
     txt.textContent = d ? 'FACE FOUND' : 'LOOKING FOR A FACE';
     const m = face.matcher(), out = document.getElementById('smatch');
     if (out) {
@@ -536,7 +539,7 @@ async function setupLoop() {
     await sleep(80);
   }
 }
-function stopSetup() { if (setupRun) { setupRun++; face.stopCamera(); } }
+function stopSetup() { if (setupRun) { setupRun++; face.stopCamera(); setupViz?.stop(); setupViz = null; } }
 
 // ---------- line art: inline the Figma SVGs so the strokes can draw in and move
 const ART = {};
