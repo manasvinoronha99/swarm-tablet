@@ -1,11 +1,11 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> Badge In -> face check pop-up -> the home for whoever was recognised.
-// Jordan (operator, CL 1) can request a resume on C7; Ren (supervisor, CL 3) approves it with a second face check.
+// Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
 import * as face from './face.js';
 
 const PEOPLE = {
-  jordan: { id: 'jordan', name: 'J. Pearson', full: 'Jordan Pearson', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'JP' },
-  ren:    { id: 'ren',    name: 'R. Okafor',  full: 'Ren Okafor',     role: 'Supervisor', roleLong: 'Shift supervisor', cl: 3, ini: 'RO' },
+  manasvi:  { id: 'manasvi', name: 'M. Noronha', full: 'Manasvi Noronha', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'MN' },
+  maitreyi: { id: 'maitreyi', name: 'M. Verma', full: 'Maitreyi Verma', role: 'Supervisor', roleLong: 'Shift supervisor', cl: 3, ini: 'MV' },
 };
 const TABS = ['floor', 'queue', 'materials', 'reports'];
 const C7_STATES = ['held', 'paged', 'cleared', 'requested', 'resumed'];
@@ -103,7 +103,7 @@ SCREENS.floor = () => {
   const items = [];
   if (c7 !== 'resumed') {
     const sub = { held: 'Waiting on maintenance', paged: 'Maintenance on the way', cleared: 'A5 cleared · ready for sign-off',
-      requested: S.user === 'jordan' ? `Sent by you · ${S.t.requested}` : `Requested by J. Pearson · ${S.t.requested}` }[c7];
+      requested: S.user === 'manasvi' ? `Sent by you · ${S.t.requested}` : `Requested by M. Noronha · ${S.t.requested}` }[c7];
     items.push({ cell: 'C7', cc: 'c-rd', title: `Resume C7 · A5 ${['held', 'paged'].includes(c7) ? 'held' : 'cleared'}`, sub, subc: c7 === 'requested' ? 'c-am' : 'op5', act: 'review', hot: c7 === 'requested' || c7 === 'cleared' });
   }
   items.push({ cell: 'C3', cc: 'c-am', title: 'Start HB-22 tube 1', sub: 'Pontoon · ring S · materials ready', subc: 'op5', act: 'other' });
@@ -117,8 +117,8 @@ SCREENS.floor = () => {
             : `<div class="abs" style="${px(536, 30)}">${LOCK(.45)}</div>`}
     </div>`).join('');
   const jp = ['cleared', 'requested'].includes(c7) ? 'C7 · 3.1 m from ring' : 'C3 · 4.2 m from ring';
-  const people = [['J. Pearson', 'OPERATOR', jp, ''], ['S. Lee', 'MATERIALS', 'Inside C3 zone', 'c-am'], ['A. Ruiz', 'ASSEMBLY BAY', 'Bay 1', ''],
-    ['M. Chen', 'OPERATOR', c7 === 'paged' ? 'Walking to C7' : 'C6 · C7 · C8', ''], ['3 visitors', 'TOUR', 'Walkway', '']]
+  const people = [['M. Noronha', 'OPERATOR', jp, ''], ['S. Lee', 'MATERIALS', 'Inside C3 zone', 'c-am'], ['A. Ruiz', 'ASSEMBLY BAY', 'Bay 1', ''],
+    ['D. Chen', 'OPERATOR', c7 === 'paged' ? 'Walking to C7' : 'C6 · C7 · C8', ''], ['3 visitors', 'TOUR', 'Walkway', '']]
     .map((r, i) => `<i class="abs" style="${px(24, 96 + i * 54, 8, 8)};border-radius:50%;background:${r[3] ? 'var(--am)' : '#777'}"></i>
       <div class="abs" style="${px(46, 86 + i * 54)};font:400 18px var(--sans)">${r[0]}</div>
       <div class="abs lbl" style="${px(194, 91 + i * 54)}">${r[1]}</div>
@@ -135,8 +135,8 @@ SCREENS.floor = () => {
     <div class="abs" style="${px(16, 36)};font:300 34px var(--sans)">Waiting</div><div class="abs lbl c-am" style="${px(16, 86)};color:var(--am)">ZONE NOT CLEAR · S. LEE</div></div>
   <div class="glass abs" style="${px(1404, 124, 240, 112)}"><div class="abs op7" style="${px(16, 14)};font:400 14px var(--sans)">C7 · Hull H-108</div>
     <div class="abs" style="${px(16, 36)};font:300 34px var(--sans)">${c7call[0]}</div><div class="abs lbl" style="${px(16, 86)};color:${c7call[2]}">${c7call[1]}</div></div>
-  ${[['SL', 620, 470], ['JP', ['cleared', 'requested'].includes(c7) ? 1500 : 680, 488], ['AR', 1780, 470]].map(([t, x, y]) =>
-    `<div class="abs" style="${px(x, y, 26, 26)};border-radius:50%;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1px rgba(167,167,167,${t === 'JP' && S.user === 'jordan' ? .9 : .4});font:400 10px/26px var(--mono);text-align:center">${t}</div>`).join('')}
+  ${[['SL', 620, 470], ['MN', ['cleared', 'requested'].includes(c7) ? 1500 : 680, 488], ['AR', 1780, 470]].map(([t, x, y]) =>
+    `<div class="abs" style="${px(x, y, 26, 26)};border-radius:50%;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1px rgba(167,167,167,${t === 'MN' && S.user === 'manasvi' ? .9 : .4});font:400 10px/26px var(--mono);text-align:center">${t}</div>`).join('')}
   ${centers.map((c, i) => hot(c, 'c' + (i + 1))).join('')}
   ${card(56, 667, 620, 372, 'Pending approvals', `${items.length} waiting${cl3 ? '' : ' · supervisor sign-off'}`, ap)}
   ${cl3 ? '' : `<div class="abs" style="${px(270, 688)}">${clr(3)}</div>`}
@@ -190,32 +190,32 @@ function cellC7() {
   const status = {
     held: ['rd', 'Held · Arm A5 stopped'], paged: ['rd', 'Held · maintenance paged'],
     cleared: ['am', sup ? 'Held · A5 cleared' : 'Held · A5 cleared, waiting on resume'],
-    requested: ['am', sup ? 'Held · resume requested' : 'Held · waiting on R. Okafor'],
+    requested: ['am', sup ? 'Held · resume requested' : 'Held · waiting on M. Verma'],
     resumed: ['wt', `Running · resumed ${t.resumed}`] }[c7];
   const copy = {
     held: 'Resin valves locked.\nOther 7 arms parked.\nSafe to approach once\nthe tech locks it out.',
-    paged: `Maintenance paged at ${t.paged}.\nM. Chen is on the way.\nStay outside the ring zone.`,
+    paged: `Maintenance paged at ${t.paged}.\nD. Chen is on the way.\nStay outside the ring zone.`,
     cleared: `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nResuming needs a supervisor.`,
-    requested: sup ? `Tech cleared A5 at ${t.cleared}.\nJ. Pearson asked to resume at ${t.requested}.\nArm passed its self-test.`
-                   : `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nRequest sent to R. Okafor.`,
-    resumed: `Tech cleared A5 at ${t.cleared}.\n${t.resumedBy === S.user ? 'You' : PEOPLE[t.resumedBy || 'ren'].name} approved at ${t.resumed}.\nWrap continues from ply 9.` }[c7];
+    requested: sup ? `Tech cleared A5 at ${t.cleared}.\nM. Noronha asked to resume at ${t.requested}.\nArm passed its self-test.`
+                   : `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nRequest sent to M. Verma.`,
+    resumed: `Tech cleared A5 at ${t.cleared}.\n${t.resumedBy === S.user ? 'You' : PEOPLE[t.resumedBy || 'maitreyi'].name} approved at ${t.resumed}.\nWrap continues from ply 9.` }[c7];
   const steps = ['Check the A5 camera', 'Page a maintenance tech', 'Tech clears it on site', 'Supervisor resumes'].map((s, i) => {
     const st = i < cur ? 'done' : i === cur ? 'cur' : '';
-    const extra = i < cur ? `<span class="x">${CHECK()}</span>` : (i === 2 && c7 === 'paged' ? `<span class="tag lbl c-am" style="color:var(--am)">M. CHEN ON THE WAY</span>` : '');
+    const extra = i < cur ? `<span class="x">${CHECK()}</span>` : (i === 2 && c7 === 'paged' ? `<span class="tag lbl c-am" style="color:var(--am)">D. CHEN ON THE WAY</span>` : '');
     const tap = i === 2 && c7 === 'paged' ? ' data-act="techClear"' : '';
     return `<div class="step ${st}" style="top:${84 + i * 62}px"${tap}><span class="n">0${i + 1}</span><span class="t">${s}</span>${extra}</div>`;
   }).join('');
   let a1, a2, roleLbl = `${u.role} · Clearance ${u.cl}`;
   const B = (x, y, cls, inner, act, dis) => `<button class="btn ${cls}" style="${px(24, y, 544, 96)}" ${act ? `data-act="${act}"` : ''}${dis ? ' disabled' : ''}>${inner}</button>`;
   if (c7 === 'held') { a1 = B(0, 104, 'or', 'Page maintenance', 'page'); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
-  else if (c7 === 'paged') { a1 = B(0, 104, 'wait', `<span>Maintenance paged</span><small>${t.paged} · M. Chen on the way</small>`, '', 1); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
-  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${PEOPLE[t.resumedBy || 'ren'].name}</span><small>Signed ${t.resumed} · badge + face</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
+  else if (c7 === 'paged') { a1 = B(0, 104, 'wait', `<span>Maintenance paged</span><small>${t.paged} · D. Chen on the way</small>`, '', 1); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
+  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${PEOPLE[t.resumedBy || 'maitreyi'].name}</span><small>Signed ${t.resumed} · badge + face</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
   else if (sup) {
-    if (c7 === 'requested') roleLbl = 'Supervisor · request from J. Pearson';
+    if (c7 === 'requested') roleLbl = 'Supervisor · request from M. Noronha';
     a1 = B(0, 104, 'or', `<span class="row">${FACE()}Approve resume</span>`, 'approve'); a2 = B(0, 216, 'dk', 'Keep held', 'toFloor');
   } else {
-    a1 = c7 === 'cleared' ? B(0, 104, 'or', 'Request resume · R. Okafor', 'request')
-                          : B(0, 104, 'wait', `<span>Waiting on R. Okafor</span><small>Sent ${t.requested} · supervisor</small>`, '', 1);
+    a1 = c7 === 'cleared' ? B(0, 104, 'or', 'Request resume · M. Verma', 'request')
+                          : B(0, 104, 'wait', `<span>Waiting on M. Verma</span><small>Sent ${t.requested} · supervisor</small>`, '', 1);
     a2 = B(0, 216, 'lock', `<span class="row">${LOCK(.45)}Resume C7</span>${clr(3)}`, 'lockedResume');
   }
   const faultOn = c7 !== 'resumed';
@@ -281,15 +281,15 @@ SCREENS.reports = () => {
   const c7 = S.c7, t = S.t;
   const c7row = {
     held: ['var(--rd)', 'Arm A5 fault · cell held', `${minsSince('14:30')} MIN AGO`, ['Page maintenance', 'or', 'page']],
-    paged: ['var(--rd)', 'Arm A5 fault · tech paged', `PAGED ${t.paged} · M. CHEN`, ['Open C7', 'dk', 'openC7']],
+    paged: ['var(--rd)', 'Arm A5 fault · tech paged', `PAGED ${t.paged} · D. CHEN`, ['Open C7', 'dk', 'openC7']],
     cleared: ['var(--am)', 'Arm A5 cleared · resume pending', `CLEARED ${t.cleared}`, ['Open C7', 'or', 'openC7']],
-    requested: ['var(--am)', 'Resume requested · C7', `${t.requested} · J. PEARSON → R. OKAFOR`, ['Open C7', 'or', 'openC7']],
-    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : PEOPLE[t.resumedBy || 'ren'].name}`, `${t.resumed} · BADGE + FACE`, ['View log', 'dk', 'openC7']] }[c7];
+    requested: ['var(--am)', 'Resume requested · C7', `${t.requested} · M. NORONHA → M. VERMA`, ['Open C7', 'or', 'openC7']],
+    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : PEOPLE[t.resumedBy || 'maitreyi'].name}`, `${t.resumed} · BADGE + FACE`, ['View log', 'dk', 'openC7']] }[c7];
   const rows = [['C7', ...c7row],
     ['C3', 'var(--am)', 'Hardener low · about 1 hull left', '18 MIN AGO', ['Acknowledge', 'lt', 'ack:c3']],
     ['C6', 'var(--am)', 'Running 40 min late', '32 MIN AGO', ['Acknowledge', 'lt', 'ack:c6']],
     ['C5', '', 'Cure stage started', '45 MIN AGO', null], ['C1', '', 'Ply 14 of 22 complete', '1 H AGO', null]];
-  const call = c7 === 'resumed' ? ['C7 · Resumed', 'Running', `SIGNED · ${PEOPLE[t.resumedBy || 'ren'].name.toUpperCase()}`, '']
+  const call = c7 === 'resumed' ? ['C7 · Resumed', 'Running', `SIGNED · ${PEOPLE[t.resumedBy || 'maitreyi'].name.toUpperCase()}`, '']
     : ['held', 'paged'].includes(c7) ? ['C7 · Critical', 'Arm A5 fault', c7 === 'held' ? 'PAGE MAINTENANCE' : 'TECH ON THE WAY', 'var(--rd)']
     : ['C7 · Held', 'Resume pending', 'SUPERVISOR SIGN-OFF', 'var(--am)'];
   return `${chrome('reports')}
@@ -324,7 +324,7 @@ SCREENS.setup = () => {
   <div class="abs lbl" style="${px(58, 196)}">Look at the tablet and add 3 to 5 samples per person · samples stay on this tablet</div>
   <div class="cam big" id="scam"><video id="svid" playsinline muted autoplay></video><canvas id="scv"></canvas>
     <div class="camlbl"><i id="sdot"></i><span id="stxt">STARTING CAMERA</span></div></div>
-  ${person(PEOPLE.jordan, 252)}${person(PEOPLE.ren, 492)}
+  ${person(PEOPLE.manasvi, 252)}${person(PEOPLE.maitreyi, 492)}
   <div class="card" style="${px(1000, 732, 864, 196)}"><div class="hd">Live match</div><div class="sub lbl">Threshold ${face.THRESHOLD}</div>
     <div class="abs" id="smatch" style="${px(24, 92)};font:300 44px var(--sans)">—</div></div>
   <button class="btn dk" style="${px(1000, 960, 420, 72)};font-size:18px" data-act="resetDemo">Reset demo</button>
@@ -351,11 +351,11 @@ function render(anim) {
   if (current === 'badge') idleTimer = setTimeout(() => { if (current === 'badge' && !overlay.innerHTML) go('idle'); }, 45000);
 }
 function goHome() {
-  if (S.user === 'ren') go('floor');
+  if (S.user === 'maitreyi') go('floor');
   else {
     go('cell', { id: 'c1' });
     if (['held', 'paged'].includes(S.c7)) toast('C7 held · Arm A5 torque fault', 'rd', ['Open C7', () => go('cell', { id: 'c7' })]);
-    else if (S.c7 === 'resumed' && S.t.resumedBy !== 'jordan') toast(`C7 resumed · approved by ${PEOPLE[S.t.resumedBy].name} at ${S.t.resumed}`, '', ['Open C7', () => go('cell', { id: 'c7' })]);
+    else if (S.c7 === 'resumed' && S.t.resumedBy !== 'manasvi') toast(`C7 resumed · approved by ${PEOPLE[S.t.resumedBy].name} at ${S.t.resumed}`, '', ['Open C7', () => go('cell', { id: 'c7' })]);
   }
 }
 
@@ -413,7 +413,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
     const manual = () => {
       run++; face.stopCamera(); pop.dataset.state = 'scan';
       text('Choose who is holding the tablet', 'Manual fallback for the demo');
-      buttons([['Jordan Pearson', () => success('jordan')], ['Ren Okafor', () => success('ren')], cancelBtn]);
+      buttons([['Manasvi Noronha', () => success('manasvi')], ['Maitreyi Verma', () => success('maitreyi')], cancelBtn]);
     };
     // Hidden fallback: tap the camera view three times.
     let taps = [];
@@ -434,8 +434,8 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       buttons([]);
       $('ptxt').textContent = `MATCH · ${p.name.toUpperCase()}`;
       if (mode === 'login') {
-        const waiting = id === 'ren' && S.c7 === 'requested';
-        text(p.name, `${p.roleLong} · badge + face match`, waiting ? '1 request waiting · opening the floor' : id === 'ren' ? 'Opening the floor' : 'Opening your cells');
+        const waiting = id === 'maitreyi' && S.c7 === 'requested';
+        text(p.name, `${p.roleLong} · badge + face match`, waiting ? '1 request waiting · opening the floor' : id === 'maitreyi' ? 'Opening the floor' : 'Opening your cells');
       } else {
         text(signTitle, `Signed · ${p.name} · CL ${p.cl} · ${clock()}`, signFoot);
         $('psub').style.color = 'var(--or)';
@@ -538,18 +538,18 @@ const A = {
   toFloor: () => go('floor'),
   review: () => go('cell', { id: 'c7' }),
   other: () => toast('This prototype covers the C7 approval'),
-  page() { S.c7 = 'paged'; S.t.paged = clock(); save(); render(); toast('Maintenance paged · M. Chen on the way', 'am'); scheduleTech(); },
+  page() { S.c7 = 'paged'; S.t.paged = clock(); save(); render(); toast('Maintenance paged · D. Chen on the way', 'am'); scheduleTech(); },
   techClear,
   ack: () => toast('Acknowledged · logged to the passport'),
   'ack:c3': () => { S.acked['ack:c3'] = 1; save(); render(); },
   'ack:c6': () => { S.acked['ack:c6'] = 1; save(); render(); },
-  request() { S.c7 = 'requested'; S.t.requested = clock(); save(); render(); toast('Resume request sent to R. Okafor', 'am'); },
+  request() { S.c7 = 'requested'; S.t.requested = clock(); save(); render(); toast('Resume request sent to M. Verma', 'am'); },
   async lockedResume() {
     const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: 'Supervisor sign-off on this tablet. Logged to the passport.' });
     if (id) resumeC7(id);
   },
   async approve() {
-    const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: 'Logged to the passport. J. Pearson notified.' });
+    const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: 'Logged to the passport. M. Noronha notified.' });
     if (id) { resumeC7(id); go('reports'); }
   },
   pause() { S.paused = !S.paused; save(); render(); toast(S.paused ? 'C1 paused · arms holding position' : 'C1 running', S.paused ? 'am' : ''); },
@@ -560,7 +560,7 @@ const A = {
       <button class="btn stop" style="${px(288, 168, 240, 64)};font-size:18px" data-x="no">Stop build</button>`, 680, 400, 560, 264);
     box.querySelectorAll('[data-x]').forEach(b => (b.onclick = () => { closeLayer('.layer'); if (b.classList.contains('stop')) toast('Stop is disabled in this prototype'); }));
   },
-  reorder() { S.reorder = true; S.t.reorder = clock(); save(); render(); toast(me().cl >= 3 ? 'Hardener reorder sent to stores' : 'Reorder request sent to R. Okafor', 'am'); },
+  reorder() { S.reorder = true; S.t.reorder = clock(); save(); render(); toast(me().cl >= 3 ? 'Hardener reorder sent to stores' : 'Reorder request sent to M. Verma', 'am'); },
   halt: () => {
     const box = modal(`<div class="abs" style="${px(32, 28)};font:300 34px var(--sans)">Halt all cells?</div>
       <div class="abs op7" style="${px(32, 84, 496)};font:400 18px/1.4 var(--sans)">Every ring stops and parks its arms. Anyone can halt, even from the lock screen.</div>
@@ -599,7 +599,7 @@ function techClear() {
   if (S.c7 !== 'paged') return;
   S.c7 = 'cleared'; S.t.cleared = clock(); save();
   if (current === 'cell' && params.id === 'c7') render();
-  if (S.user) toast('M. Chen cleared A5 · ready to resume', 'am', current === 'cell' && params.id === 'c7' ? null : ['Open C7', () => go('cell', { id: 'c7' })]);
+  if (S.user) toast('D. Chen cleared A5 · ready to resume', 'am', current === 'cell' && params.id === 'c7' ? null : ['Open C7', () => go('cell', { id: 'c7' })]);
 }
 
 screenEl.addEventListener('click', e => {
@@ -609,7 +609,7 @@ screenEl.addEventListener('click', e => {
   if (fn) fn(el.dataset.arg, el);
 });
 
-// ---------- debug / direct links:  #setup   or   #<user>/<screen>/<arg>/<c7state>   e.g. #ren/cell/c7/requested
+// ---------- debug / direct links:  #setup   or   #<user>/<screen>/<arg>/<c7state>   e.g. #maitreyi/cell/c7/requested
 function fromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!h) return false;
@@ -621,7 +621,7 @@ function fromHash() {
   S.user = PEOPLE[user] ? user : null;
   if (C7_STATES.includes(st)) {
     S.c7 = st;
-    S.t = { paged: '14:33', cleared: '14:41', requested: '14:42', resumed: '14:44', resumedBy: 'ren' };
+    S.t = { paged: '14:33', cleared: '14:41', requested: '14:42', resumed: '14:44', resumedBy: 'maitreyi' };
   }
   save();
   go(scr || 'idle', arg ? { id: arg } : {});
@@ -629,5 +629,5 @@ function fromHash() {
 }
 addEventListener('hashchange', fromHash);
 if (S.c7 === 'paged') scheduleTech();
-if (!fromHash()) go(S.user ? (S.user === 'ren' ? 'floor' : 'cell') : 'idle', S.user === 'jordan' ? { id: 'c1' } : {});
+if (!fromHash()) go(S.user ? (S.user === 'maitreyi' ? 'floor' : 'cell') : 'idle', S.user === 'manasvi' ? { id: 'c1' } : {});
 face.load().catch(() => {});  // warm up the models in the background

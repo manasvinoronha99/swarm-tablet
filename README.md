@@ -8,12 +8,12 @@ Handheld factory UI for the SWARM hull cells, rebuilt from the Figma "UI v4" scr
 1. **Idle**: tap anywhere.
 2. **Badge In**: tap the badge pad. A small face check pop-up scans the face, shows the match, then closes.
 3. The UI follows whoever was recognised:
-   - **Jordan Pearson**: operator, Clearance 1. Lands on Cell C1 with an alert for C7.
-   - **Ren Okafor**: supervisor, Clearance 3. Lands on the Floor with pending approvals.
-4. **C7 fault**: Page maintenance → the tech clears it after about 8 s (or tap step 03) → Jordan taps
-   **Request resume · R. Okafor**. The Resume button is locked at CL 3. Tapping it opens a face check that
+   - **Manasvi Noronha**: operator, Clearance 1. Lands on Cell C1 with an alert for C7.
+   - **Maitreyi Verma**: supervisor, Clearance 3. Lands on the Floor with pending approvals.
+4. **C7 fault**: Page maintenance → the tech clears it after about 8 s (or tap step 03) → Manasvi taps
+   **Request resume · M. Verma**. The Resume button is locked at CL 3. Tapping it opens a face check that
    only a Clearance 3 face can pass.
-5. Badge out from the name pill (top right). Ren badges in, opens the request from Pending approvals,
+5. Badge out from the name pill (top right). Maitreyi badges in, opens the request from Pending approvals,
    and taps **Approve resume**. A second face check signs it off, and the resume is logged in Reports.
 
 ## Setting up faces (do this once on the iPad)
@@ -34,8 +34,8 @@ Handheld factory UI for the SWARM hull cells, rebuilt from the Figma "UI v4" scr
 
 `#<user>/<screen>/<cell>/<c7 state>`, for example:
 
-- `#jordan/cell/c7/cleared`
-- `#ren/floor//requested`
+- `#manasvi/cell/c7/cleared`
+- `#maitreyi/floor//requested`
 - `#none/idle`
 - `#reset`
 
