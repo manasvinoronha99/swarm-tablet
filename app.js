@@ -1,7 +1,7 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
-// Flow: Idle -> Badge In -> face check pop-up -> the home for whoever was recognised.
+// Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=3';
+import * as face from './face.js?v=4';
 
 const PEOPLE = {
   manasvi:  { id: 'manasvi', name: 'M. Noronha', full: 'Manasvi Noronha', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'MN' },
@@ -84,7 +84,6 @@ function chrome(active) {
   <button class="role" style="${px(1384, 30, 300, 60)}" data-act="rolemenu">${FACE('#F9F9F9', .8)}<span>${u.name} · ${u.role}</span>${clr(u.cl)}</button>
   <button class="halt" style="${px(1696, 30, 168, 60)}" data-act="halt">HALT ALL</button>`;
 }
-const halt = () => `<button class="halt" style="${px(1696, 30, 168, 60)}" data-act="halt">HALT ALL</button>`;
 function statsRow(x, y, step = 120) {
   const fault = ['held', 'paged'].includes(S.c7) ? 1 : 0;
   const att = S.c7 === 'cleared' || S.c7 === 'requested' ? 3 : 2;
@@ -104,20 +103,10 @@ SCREENS.idle = () => {
     <div class="cnt" style="font:600 44px/1.15 var(--sans)">${running} of 8</div>
     <div style="font:300 24px var(--sans);opacity:.7">Cells running</div></div>
   <div class="abs art" data-art="idle" style="${px(0, 200, 1920, 680)}"></div>
-  <button class="abs swipe" style="${px(760, 900, 400, 170)}" data-act="toBadge">
+  <button class="abs swipe" style="${px(760, 900, 400, 170)}" data-act="signIn">
     <span class="chev"><i></i><i></i><i></i></span>
-    <span class="swipetxt">Swipe up to badge in</span></button>`;
+    <span class="swipetxt">Swipe up to sign in</span></button>`;
 };
-
-SCREENS.badge = () => `
-  <div class="logo" style="${px(56, 44)}">SWARM</div><div class="floorb" style="${px(190, 50)}">Floor B</div>${halt()}
-  <div class="abs art" data-art="badge" style="${px(643, 44, 1277, 1036)}"></div>
-  <div class="abs" style="${px(56, 488)};font:300 72px var(--sans)">Badge In</div>
-  <button class="pad glass" id="pad" style="${px(56, 614, 420, 220)}" data-act="badgeRead">
-    <span class="rg wave"></span><span class="rg r1"></span><span class="rg r2"></span><span class="rg r3"></span></button>
-  <div class="abs lbl" id="padlbl" style="${px(56, 845)}">HOLD BADGE HERE</div>
-  ${statsRow(56, 930)}
-  <button class="abs lbl" style="${px(56, 1010)};opacity:.35" data-act="toIdle">← BACK</button>`;
 
 SCREENS.floor = () => {
   const cl3 = me().cl >= 3, c7 = S.c7;
@@ -165,7 +154,7 @@ SCREENS.floor = () => {
   ${centers.map((c, i) => hot(c, 'c' + (i + 1))).join('')}
   ${card(56, 667, 620, 372, 'Pending approvals', `${items.length} waiting${cl3 ? '' : ' · supervisor sign-off'}`, ap)}
   ${cl3 ? '' : `<div class="abs" style="${px(270, 688)}">${clr(3)}</div>`}
-  ${card(696, 667, 560, 372, 'People on the floor', '7 badges · 2 near rings', people)}
+  ${card(696, 667, 560, 372, 'People on the floor', '7 people · 2 near rings', people)}
   ${card(1276, 667, 588, 178, 'Shift output', 'Hulls and tubes · target 6',
     `<div class="abs cnt" style="${px(24, 66)};font:300 72px var(--sans)">3</div><div class="abs op5" style="${px(76, 100)};font:300 22px var(--sans)">/ 6</div>${bars}`)}
   ${card(1276, 861, 588, 178, 'Stops today', 'Arm A5 · C3 and C7',
@@ -234,7 +223,7 @@ function cellC7() {
   const B = (x, y, cls, inner, act, dis) => `<button class="btn ${cls}" style="${px(24, y, 544, 96)}" ${act ? `data-act="${act}"` : ''}${dis ? ' disabled' : ''}>${inner}</button>`;
   if (c7 === 'held') { a1 = B(0, 104, 'or', 'Page maintenance', 'page'); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
   else if (c7 === 'paged') { a1 = B(0, 104, 'wait', `<span>Maintenance paged</span><small>${t.paged} · D. Chen on the way</small>`, '', 1); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
-  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${PEOPLE[t.resumedBy || 'maitreyi'].name}</span><small>Signed ${t.resumed} · badge + face</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
+  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${PEOPLE[t.resumedBy || 'maitreyi'].name}</span><small>Signed with face · ${t.resumed}</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
   else if (sup) {
     if (c7 === 'requested') roleLbl = 'Supervisor · request from M. Noronha';
     a1 = B(0, 104, 'or', `<span class="row">${FACE()}Approve resume</span>`, 'approve'); a2 = B(0, 216, 'dk', 'Keep held', 'toFloor');
@@ -309,7 +298,7 @@ SCREENS.reports = () => {
     paged: ['var(--rd)', 'Arm A5 fault · tech paged', `PAGED ${t.paged} · D. CHEN`, ['Open C7', 'dk', 'openC7']],
     cleared: ['var(--am)', 'Arm A5 cleared · resume pending', `CLEARED ${t.cleared}`, ['Open C7', 'or', 'openC7']],
     requested: ['var(--am)', 'Resume requested · C7', `${t.requested} · M. NORONHA → M. VERMA`, ['Open C7', 'or', 'openC7']],
-    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : PEOPLE[t.resumedBy || 'maitreyi'].name}`, `${t.resumed} · BADGE + FACE`, ['View log', 'dk', 'openC7']] }[c7];
+    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : PEOPLE[t.resumedBy || 'maitreyi'].name}`, `${t.resumed} · SIGNED WITH FACE`, ['View log', 'dk', 'openC7']] }[c7];
   const rows = [['C7', ...c7row],
     ['C3', 'var(--am)', 'Hardener low · about 1 hull left', '18 MIN AGO', ['Acknowledge', 'lt', 'ack:c3']],
     ['C6', 'var(--am)', 'Running 40 min late', '32 MIN AGO', ['Acknowledge', 'lt', 'ack:c6']],
@@ -363,7 +352,7 @@ let current = 'idle', params = {};
 let feedTimer = null, idleTimer = null;
 function go(name, p = {}) {
   current = name; params = p;
-  if (name !== 'idle' && name !== 'badge' && name !== 'setup' && !S.user) { current = 'idle'; params = {}; }
+  if (name !== 'idle' && name !== 'setup' && !S.user) { current = 'idle'; params = {}; }
   render(true);
 }
 // anim = true when arriving on a screen (line art draws in, numbers count up); false for in-place state updates.
@@ -381,7 +370,6 @@ function render(anim, enter = 'fade') {
   if (current === 'setup') setupLoop(); else stopSetup();
   if (current === 'idle') { bindLogoHold(); bindSwipe(); }
   clearTimeout(idleTimer);
-  if (current === 'badge') idleTimer = setTimeout(() => { if (current === 'badge' && !overlay.innerHTML) go('idle'); }, 45000);
 }
 function goHome() {
   if (S.user === 'maitreyi') go('floor');
@@ -415,7 +403,7 @@ function modal(html, x, y, w, h) {
   return box;
 }
 
-// ---------- face pop-up (badge in, and signing an approval)
+// ---------- face pop-up (signing in, and signing an approval)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
   return new Promise(resolve => {
@@ -471,7 +459,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       $('ptxt').textContent = `MATCH · ${p.name.toUpperCase()}`;
       if (mode === 'login') {
         const waiting = id === 'maitreyi' && S.c7 === 'requested';
-        text(p.name, `${p.roleLong} · badge + face match`, waiting ? '1 request waiting · opening the floor' : id === 'maitreyi' ? 'Opening the floor' : 'Opening your cells');
+        text(p.name, `${p.roleLong} · face match`, waiting ? '1 request waiting · opening the floor' : id === 'maitreyi' ? 'Opening the floor' : 'Opening your cells');
       } else {
         text(signTitle, `Signed · ${p.name} · CL ${p.cl} · ${clock()}`, signFoot);
         $('psub').style.color = 'var(--or)';
@@ -485,7 +473,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       const my = ++run;
       pop.dataset.state = 'scan'; $('pclr').innerHTML = ''; $('psub').style.color = ''; buttons([]);
       $('pbar').style.width = '4%';
-      if (mode === 'login') text('Checking your face', 'Badge read · hold the tablet at eye level', 'Badge matched. Looking for the badge holder.');
+      if (mode === 'login') text('Checking your face', 'Hold the tablet at eye level', 'Signing you in to Floor B.');
       else text(signTitle ? 'Confirm it’s you' : 'Checking your face', `Clearance ${need} needed to sign`, signTitle);
       $('ptxt').textContent = 'LOADING';
       try { await face.load(); } catch { if (my === run) fail('Face check unavailable', 'Models did not load · check the connection'); return; }
@@ -553,7 +541,7 @@ function stopSetup() { if (setupRun) { setupRun++; face.stopCamera(); } }
 // ---------- line art: inline the Figma SVGs so the strokes can draw in and move
 const ART = {};
 const artText = name => (ART[name] = ART[name] || fetch(`art/${name}.svg`).then(r => r.text()));
-['idle', 'badge', 'floor', 'cell', 'fault', 'materials', 'reports', 'reports_ok'].forEach(artText);
+['idle', 'floor', 'cell', 'fault', 'materials', 'reports', 'reports_ok'].forEach(artText);
 const STROKED = 'path,line,circle,ellipse,rect,polyline,polygon';
 async function hydrateArt(root, intro) {
   for (const el of root.querySelectorAll('.art[data-art]')) {
@@ -607,7 +595,7 @@ function countUp(root) {
   }
 }
 
-// ---------- idle: swipe up to badge in (the screen follows the finger, past the threshold it slides away)
+// ---------- idle: swipe up to sign in (the screen follows the finger; past the threshold the face check opens)
 function bindSwipe() {
   let y0 = null, t0 = 0, dy = 0;
   const reset = () => { screenEl.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s'; screenEl.style.transform = ''; screenEl.style.opacity = ''; };
@@ -623,9 +611,7 @@ function bindSwipe() {
     const v = -dy / Math.max(1, performance.now() - t0);
     y0 = null;
     if (dy < -innerHeight * 0.12 || (dy < -30 && v > 0.6)) {
-      screenEl.style.transition = 'transform .3s ease-in, opacity .3s';
-      screenEl.style.transform = `translateY(${-(DY + 1080) * 0.5}px)`; screenEl.style.opacity = '0';
-      setTimeout(() => { screenEl.style.transition = 'none'; screenEl.style.transform = ''; screenEl.style.opacity = ''; current = 'badge'; params = {}; render(true, 'rise'); }, 280);
+      A.signIn();
     } else reset();
   };
 }
@@ -643,15 +629,15 @@ function bindLogoHold() {
 
 // ---------- actions
 const A = {
-  toBadge: () => { current = 'badge'; params = {}; render(true, 'rise'); },
-  toIdle: () => go('idle'),
-  async badgeRead() {
-    const pad = document.getElementById('pad');
-    pad.classList.add('read'); document.getElementById('padlbl').textContent = 'BADGE READ';
-    document.getElementById('padlbl').style.color = 'var(--or)';
+  // Swipe (or tap the arrow): idle lifts and dims behind the face check; cancelling drops it back.
+  async signIn() {
+    if (overlay.querySelector('.pop')) return;
+    screenEl.style.transition = 'transform .45s cubic-bezier(.2,.8,.2,1), opacity .45s';
+    screenEl.style.transform = 'translateY(-90px)'; screenEl.style.opacity = '.35';
     const id = await faceFlow({ mode: 'login' });
+    screenEl.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s';
+    screenEl.style.transform = ''; screenEl.style.opacity = '';
     if (id) { S.user = id; save(); goHome(); }
-    else { pad.classList.remove('read'); document.getElementById('padlbl').textContent = 'HOLD BADGE HERE'; document.getElementById('padlbl').style.color = ''; }
   },
   tab: t => go(t),
   cell: id => (id === 'c1' || id === 'c7' ? go('cell', { id }) : toast(`${id.toUpperCase()} · open C1 or C7 in this prototype`)),
@@ -693,7 +679,7 @@ const A = {
     if (overlay.querySelector('.menu')) return closeLayer('.layer');
     const dim = document.createElement('div'); dim.className = 'layer'; dim.style.cssText = 'position:absolute;inset:0';
     const m = document.createElement('div'); m.className = 'menu layer'; m.style.cssText = px(1384, 98, 300);
-    m.innerHTML = `<div class="lbl" style="padding:10px 18px 6px">${me().full} · clearance ${me().cl}</div><button data-x="out">Badge out</button>`;
+    m.innerHTML = `<div class="lbl" style="padding:10px 18px 6px">${me().full} · clearance ${me().cl}</div><button data-x="out">Sign out</button>`;
     dim.onclick = () => closeLayer('.layer');
     m.querySelector('[data-x=out]').onclick = () => { closeLayer('.layer'); S.user = null; save(); go('idle'); };
     overlay.append(dim, m);
@@ -752,7 +738,7 @@ function fromHash() {
   if (h === 'setup') { go('setup'); return true; }
   if (h === 'reset') { localStorage.removeItem(STORE); S = fresh(); save(); go('idle'); return true; }
   const [user, scr, arg, st, extra] = h.split('/');
-  if (extra === 'pop') setTimeout(() => (scr === 'badge' ? A.badgeRead() : A.approve()), 400);
+  if (extra === 'pop') setTimeout(() => (scr === 'idle' ? A.signIn() : A.approve()), 400);
   if (!PEOPLE[user] && user !== 'none') return false;
   S.user = PEOPLE[user] ? user : null;
   if (C7_STATES.includes(st)) {

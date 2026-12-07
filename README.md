@@ -5,15 +5,15 @@ Handheld factory UI for the SWARM hull cells, rebuilt from the Figma "UI v4" scr
 
 ## Flow
 
-1. **Idle**: tap anywhere.
-2. **Badge In**: tap the badge pad. A small face check pop-up scans the face, shows the match, then closes.
+1. **Idle**: swipe up (or tap the arrow). A small face check pop-up scans the face, shows the match, then closes.
+2. There is no separate badge step: the face is the sign-in.
 3. The UI follows whoever was recognised:
    - **Manasvi Noronha**: operator, Clearance 1. Lands on Cell C1 with an alert for C7.
    - **Maitreyi Verma**: supervisor, Clearance 3. Lands on the Floor with pending approvals.
 4. **C7 fault**: Page maintenance → the tech clears it after about 8 s (or tap step 03) → Manasvi taps
    **Request resume · M. Verma**. The Resume button is locked at CL 3. Tapping it opens a face check that
    only a Clearance 3 face can pass.
-5. Badge out from the name pill (top right). Maitreyi badges in, opens the request from Pending approvals,
+5. Sign out from the name pill (top right). Maitreyi signs in, opens the request from Pending approvals,
    and taps **Approve resume**. A second face check signs it off, and the resume is logged in Reports.
 
 ## Setting up faces (do this once on the iPad)
