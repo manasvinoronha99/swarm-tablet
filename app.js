@@ -1,7 +1,7 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> Badge In -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js';
+import * as face from './face.js?v=3';
 
 const PEOPLE = {
   manasvi:  { id: 'manasvi', name: 'M. Noronha', full: 'Manasvi Noronha', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'MN' },
@@ -25,17 +25,42 @@ function clock(offsetMin = 0) {
 }
 const minsSince = hhmm => { const [h, m] = (hhmm || '14:30').split(':').map(Number); const [H, M] = clock().split(':').map(Number); return Math.max(0, H * 60 + M - (h * 60 + m)); };
 const me = () => PEOPLE[S.user];
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
 
 // ---------- stage scaling
 const stage = document.getElementById('stage');
 const screenEl = document.getElementById('screen');
 const overlay = document.getElementById('overlay');
+// On screens taller than 16:9 (iPad is ~4:3) the stage grows taller instead of letterboxing:
+// the top bar stays at the top, bottom cards move to the bottom, the middle band is centred.
+let SCALE = 1, DY = 0, TOPPAD = 0;
+const safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden';
+document.body.appendChild(safeProbe);
 function fit() {
-  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-  stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+  const iw = innerWidth, ih = innerHeight;
+  let H = 1080;
+  if (iw / ih < 1920 / 1080) { SCALE = iw / 1920; H = Math.round(ih / SCALE); } else SCALE = ih / 1080;
+  stage.style.height = `${H}px`;
+  stage.style.transform = `translate(${(iw - 1920 * SCALE) / 2}px, 0) scale(${SCALE})`;
+  const inset = parseFloat(getComputedStyle(safeProbe).paddingTop) || 0;
+  TOPPAD = Math.max(0, Math.round(inset / SCALE) - 12);
+  DY = H - 1080;
+  bands(screenEl); bands(overlay);
+}
+// Move each absolutely placed child by its band: header (y < 110), bottom (y >= 600), middle (the rest).
+function bands(root) {
+  const mode = root.dataset.mode;
+  for (const el of root.children) {
+    if (el.classList.contains('toast') || el.classList.contains('dim')) { if (el.classList.contains('toast')) el.style.marginTop = `${TOPPAD}px`; continue; }
+    if (el.dataset.y0 == null) { const t = parseFloat(el.style.top); if (Number.isNaN(t)) continue; el.dataset.y0 = t; }
+    const y0 = +el.dataset.y0;
+    const mid = Math.round((DY + TOPPAD) / 2);
+    const dy = y0 < 110 ? TOPPAD : mode === 'mid' ? mid : y0 >= 600 ? DY : mid;
+    el.style.top = `${y0 + dy}px`;
+  }
 }
 addEventListener('resize', fit);
-fit();
 
 // ---------- small html helpers
 const px = (x, y, w, h) => `left:${x}px;top:${y}px;${w != null ? `width:${w}px;` : ''}${h != null ? `height:${h}px;` : ''}`;
@@ -76,17 +101,17 @@ SCREENS.idle = () => {
   return `
   <div class="logo" id="logo" style="${px(45, 77)}">SWARM</div>
   <div class="abs" style="${px(1621, 44, 254)};text-align:right">
-    <div style="font:600 44px/1.15 var(--sans)">${running} of 8</div>
+    <div class="cnt" style="font:600 44px/1.15 var(--sans)">${running} of 8</div>
     <div style="font:300 24px var(--sans);opacity:.7">Cells running</div></div>
-  <img class="abs" src="art/idle.svg" style="${px(0, 200, 1920, 680)}">
-  <div class="abs" style="${px(0, 980, 1920)};text-align:center;font:400 18px var(--sans);opacity:.9">Swipe your badge to begin</div>
-  <svg class="abs" style="${px(950, 1020)}" width="20" height="40" viewBox="0 0 20 40" fill="none" stroke="#F9F9F9" stroke-width="1.5"><path d="M10 38V3M3 10l7-7 7 7"/></svg>
-  <button class="hot" style="${px(0, 150, 1920, 930)}" data-act="toBadge"></button>`;
+  <div class="abs art" data-art="idle" style="${px(0, 200, 1920, 680)}"></div>
+  <button class="abs swipe" style="${px(760, 900, 400, 170)}" data-act="toBadge">
+    <span class="chev"><i></i><i></i><i></i></span>
+    <span class="swipetxt">Swipe up to badge in</span></button>`;
 };
 
 SCREENS.badge = () => `
   <div class="logo" style="${px(56, 44)}">SWARM</div><div class="floorb" style="${px(190, 50)}">Floor B</div>${halt()}
-  <img class="abs" src="art/badge.svg" style="${px(643, 44, 1277, 1036)}">
+  <div class="abs art" data-art="badge" style="${px(643, 44, 1277, 1036)}"></div>
   <div class="abs" style="${px(56, 488)};font:300 72px var(--sans)">Badge In</div>
   <button class="pad glass" id="pad" style="${px(56, 614, 420, 220)}" data-act="badgeRead">
     <span class="rg wave"></span><span class="rg r1"></span><span class="rg r2"></span><span class="rg r3"></span></button>
@@ -123,14 +148,14 @@ SCREENS.floor = () => {
       <div class="abs" style="${px(46, 86 + i * 54)};font:400 18px var(--sans)">${r[0]}</div>
       <div class="abs lbl" style="${px(194, 91 + i * 54)}">${r[1]}</div>
       <div class="abs ${r[3] || 'op6'}" style="${px(354, 87 + i * 54)};font:400 16px var(--sans)">${r[2]}</div>`).join('');
-  const bars = [0, 1, 2, 3, 4, 5].map(i => `<i class="abs" style="${px(196 + i * 64, 104, 60, 10)};background:${i < 3 ? 'var(--or)' : '#444'}"></i>`).join('');
+  const bars = [0, 1, 2, 3, 4, 5].map(i => `<i class="abs${i < 3 ? ' grow' : ''}" style="${px(196 + i * 64, 104, 60, 10)};background:${i < 3 ? 'var(--or)' : '#444'};--i:${i * 3}"></i>`).join('');
   const c7line = c7 === 'resumed' ? `C7 · 14:30 · torque fault · resumed ${S.t.resumed}` : 'C7 · 14:30 · torque fault · held';
   const hot = (cx, id) => `<button class="hot" style="${px(cx - 95, 300, 190, 240)}" data-act="cell" data-arg="${id}"></button>`;
   const centers = [256, 456, 656, 859, 1061, 1262, 1464, 1666];
   return `${chrome('floor')}
   <div class="h1" style="${px(56, 118)}">Hull Line B</div>
   ${statsRow(56, 206)}
-  <img class="abs" src="art/floor.svg" style="${px(0, 230, 1920, 330)}">
+  <div class="abs art" data-art="floor" style="${px(0, 230, 1920, 330)}"></div>
   <div class="glass abs" style="${px(647, 124, 240, 112)}"><div class="abs op7" style="${px(16, 14)};font:400 14px var(--sans)">C3 · Pontoon HB-22</div>
     <div class="abs" style="${px(16, 36)};font:300 34px var(--sans)">Waiting</div><div class="abs lbl c-am" style="${px(16, 86)};color:var(--am)">ZONE NOT CLEAR · S. LEE</div></div>
   <div class="glass abs" style="${px(1404, 124, 240, 112)}"><div class="abs op7" style="${px(16, 14)};font:400 14px var(--sans)">C7 · Hull H-108</div>
@@ -142,9 +167,9 @@ SCREENS.floor = () => {
   ${cl3 ? '' : `<div class="abs" style="${px(270, 688)}">${clr(3)}</div>`}
   ${card(696, 667, 560, 372, 'People on the floor', '7 badges · 2 near rings', people)}
   ${card(1276, 667, 588, 178, 'Shift output', 'Hulls and tubes · target 6',
-    `<div class="abs" style="${px(24, 66)};font:300 72px var(--sans)">3</div><div class="abs op5" style="${px(76, 100)};font:300 22px var(--sans)">/ 6</div>${bars}`)}
+    `<div class="abs cnt" style="${px(24, 66)};font:300 72px var(--sans)">3</div><div class="abs op5" style="${px(76, 100)};font:300 22px var(--sans)">/ 6</div>${bars}`)}
   ${card(1276, 861, 588, 178, 'Stops today', 'Arm A5 · C3 and C7',
-    `<div class="abs" style="${px(24, 70)};font:300 72px var(--sans)">2</div>
+    `<div class="abs cnt" style="${px(24, 70)};font:300 72px var(--sans)">2</div>
      <div class="abs op6" style="${px(136, 82)};font:400 15px var(--sans)">C3 · 10:42 · cleared in 4 min</div>
      <div class="abs ${c7 === 'resumed' ? 'op6' : 'c-rd'}" style="${px(136, 112)};font:400 15px var(--sans)">${c7line}</div>`)}`;
 };
@@ -164,18 +189,18 @@ function cellC1(id) {
     <i class="abs" style="${px(62, 316 + i * 62, 10, 10)};border-radius:50%;background:${i === 0 ? '#F9F9F9' : i === 1 ? 'var(--or)' : '#555'}"></i>
     <div class="abs" style="${px(92, 304 + i * 62)};font:400 20px var(--sans);opacity:${i < 2 ? 1 : .45}">${s}</div>
     ${i === 1 ? `<div class="abs lbl" style="${px(210, 373)};color:var(--or)">${paused ? 'PAUSED · ' : ''}PLY 14 / 22</div>` : ''}`).join('');
-  const plies = Array.from({ length: 22 }, (_, i) => `<i class="abs" style="${px(24 + i * 13.6, 236, 11, 28)};background:${i < 14 ? 'var(--or)' : 'rgba(255,255,255,.12)'}"></i>`).join('');
+  const plies = Array.from({ length: 22 }, (_, i) => `<i class="abs${i < 14 ? ' pop' : ''}" style="${px(24 + i * 13.6, 236, 11, 28)};background:${i < 14 ? 'var(--or)' : 'rgba(255,255,255,.12)'};--i:${i}"></i>`).join('');
   const arms = Array.from({ length: 8 }, (_, i) => `<div class="abs" style="${px(24 + (i % 4) * 75, 100 + Math.floor(i / 4) * 100, 60, 60)};border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(249,249,249,.8);font:500 15px/60px var(--sans);text-align:center">A${i + 1}</div>`).join('');
   const row = (y, k, v, mono) => `<div class="abs" style="${px(24, y)};font:400 16px var(--sans);opacity:.6">${k}</div><div class="abs" style="${px(140, y - (mono ? 0 : 10))};font:${mono ? '400 15px var(--mono)' : '300 32px var(--sans)'}">${v}</div><i class="abs" style="${px(24, y + 38, 301, 1)};background:rgba(255,255,255,.08)"></i>`;
   return `${chrome('floor')}
   ${cellTitle(`Cell ${n}`, 'ID: HULL H-102 · 48 FT · STANDARD PLY BOOK')}
   <i class="abs" style="${px(66, 326, 1, 248)};background:rgba(255,255,255,.15)"></i>${stages}
-  <img class="abs" src="art/cell.svg" style="${px(330, 115, 1260, 530)}">
+  <div class="abs art" data-art="cell" style="${px(330, 115, 1260, 530)}"></div>
   <div class="glass abs" style="${px(600, 451, 280, 96)}"><div class="abs op7" style="${px(18, 14)};font:400 15px var(--sans)">Arms</div><div class="abs" style="${px(18, 38)};font:300 30px var(--sans)">8 / 8 working</div></div>
   <div class="glass abs" style="${px(1480, 159, 330, 150)}"><div class="abs op7" style="${px(20, 16)};font:400 15px var(--sans)">Wrap progress</div>
-    <div class="abs" style="${px(20, 40)};font:300 44px var(--sans)">62%</div>
-    <i class="abs" style="${px(20, 112, 290, 6)};border-radius:3px;background:rgba(167,167,167,.2)"></i><i class="abs" style="${px(20, 112, 180, 6)};border-radius:3px;background:var(--or)"></i></div>
-  ${card(55, 668, 349, 372, 'Hull progress', 'ETA 1H 40M', `<div class="abs" style="${px(24, 84)};font:300 72px var(--sans)">62%</div>${plies}<div class="abs op7" style="${px(24, 290)};font:400 15px var(--sans)">Plies placed 14 / 22</div>`)}
+    <div class="abs cnt" style="${px(20, 40)};font:300 44px var(--sans)">62%</div>
+    <i class="abs" style="${px(20, 112, 290, 6)};border-radius:3px;background:rgba(167,167,167,.2)"></i><i class="abs grow" style="${px(20, 112, 180, 6)};border-radius:3px;background:var(--or);--i:6"></i></div>
+  ${card(55, 668, 349, 372, 'Hull progress', 'ETA 1H 40M', `<div class="abs cnt" style="${px(24, 84)};font:300 72px var(--sans)">62%</div>${plies}<div class="abs op7" style="${px(24, 290)};font:400 15px var(--sans)">Plies placed 14 / 22</div>`)}
   ${card(420, 668, 349, 372, 'Arms', 'A1–A8', `${arms}<div class="abs op7" style="${px(24, 316)};font:400 14px var(--sans)">All arms on helix path</div>`)}
   ${card(785, 668, 349, 372, 'Air in cell', 'Live', row(106, 'VOC', '4 ppm') + row(184, 'Temp', '22 °C') + row(262, 'Extraction', 'On'))}
   ${card(1150, 668, 349, 372, 'Material passport', 'H-102', row(96, 'Flax lot', 'FX-2291', 1) + row(154, 'Resin', 'BR-0418', 1) + row(212, 'Ply book', 'STD-40 v3', 1) + row(270, 'Operator', me().name, 1))}
@@ -223,7 +248,7 @@ function cellC7() {
   const callSub = ['held', 'paged'].includes(c7) ? `<span class="c-rd" style="color:var(--rd)">E-217 · ${minsSince('14:30')} MIN AGO</span>` : `E-217 · CLEARED ${t.cleared}`;
   return `${chrome('floor')}
   ${cellTitle('Cell C7', c7 === 'resumed' ? 'ID: HULL H-108 · RUNNING · PLY 9 / 22' : 'ID: HULL H-108 · HELD AT PLY 9 / 22')}
-  <img class="abs" src="art/fault.svg" style="${px(520, 126, 1400, 560)}">
+  <div class="abs art" data-art="fault" data-flow="${c7 === 'resumed' ? 'on' : 'off'}" style="${px(520, 126, 1400, 560)}"></div>
   ${faultOn ? `<div class="pin ring${['held', 'paged'].includes(c7) ? ' pulse' : ''}" style="${px(1042, 401, 64, 64)}"></div><div class="pin dot" style="${px(1067, 426, 14, 14)}"></div>` : ''}
   <div class="status ${status[0]}" style="${px(56, 292, 420, 60)}"><i></i>${status[1]}</div>
   <div class="abs" style="${px(56, 382, 440)};font:400 20px/1.45 var(--sans);opacity:.85">${nl(copy)}</div>
@@ -252,25 +277,25 @@ SCREENS.queue = () => {
   ${times.map((t, i) => `<div class="abs" style="${px(204 + i * 399.5, 280)};font:400 12px var(--mono);opacity:.5">${t}</div><i class="abs" style="${px(226 + i * 399.5, 308, 1, 690)};background:rgba(255,255,255,.08)"></i>`).join('')}
   ${rows.map((r, i) => `<div class="abs" style="${px(96, 334 + i * 84)};font:300 24px var(--sans)">C${i + 1}</div>
     <i class="abs" style="${px(226, 390 + i * 84, 1598, 1)};background:rgba(255,255,255,.08)"></i>
-    ${r.map(([n, x, w, c]) => `<div class="bar" style="${px(x, 332 + i * 84, w)};background:${col[c][0]};color:${col[c][1]}">${n}</div>`).join('')}`).join('')}
-  <i class="abs" style="${px(977, 308, 2, 690)};background:var(--or)"></i>
+    ${r.map(([n, x, w, c]) => `<div class="bar grow" style="${px(x, 332 + i * 84, w)};background:${col[c][0]};color:${col[c][1]};--i:${i * 2 + (x > 600 ? 4 : 0)}">${n}</div>`).join('')}`).join('')}
+  <i class="abs nowline" style="${px(977, 308, 2, 690)};background:var(--or)"></i>
   <div class="abs" style="${px(927, 996, 100, 30)};border-radius:6px;background:var(--or);font:400 11px/30px var(--mono);text-align:center;letter-spacing:.04em">NOW ${clock()}</div>`;
 };
 
 SCREENS.materials = () => {
-  const lv = (n, k, c) => Array.from({ length: 20 }, (_, i) => `<i class="abs" style="${px(24 + i * 19.6, 222, 17, 28)};background:${i < k ? c : 'rgba(255,255,255,.12)'}"></i>`).join('');
+  const lv = (n, k, c) => Array.from({ length: 20 }, (_, i) => `<i class="abs${i < k ? ' pop' : ''}" style="${px(24 + i * 19.6, 222, 17, 28)};background:${i < k ? c : 'rgba(255,255,255,.12)'};--i:${i}"></i>`).join('');
   const m = (x, name, num, unit, hulls, k, c, extra = '') => card(x, 668, 440, 372, name, 'Lot tracked',
-    `<div class="abs" style="${px(24, 90)};font:300 60px var(--sans)">${num}<span style="font:400 18px var(--sans);margin-left:10px">${unit}</span></div>
+    `<div class="abs cnt" style="${px(24, 90)};font:300 60px var(--sans)">${num}<span style="font:400 18px var(--sans);margin-left:10px">${unit}</span></div>
      <div class="abs" style="${px(24, 176)};font:400 18px var(--sans);color:${c === 'var(--am)' ? 'var(--am)' : 'inherit'}">${hulls}</div>${lv(0, k, c)}${extra}`);
   const reorder = S.reorder
     ? `<button class="btn wait" style="${px(24, 280, 392, 60)};font-size:17px" disabled>Reorder requested · ${S.t.reorder}</button>`
     : `<button class="btn or" style="${px(24, 280, 392, 60)};font-size:17px" data-act="reorder">Request reorder</button>`;
   return `${chrome('materials')}
   <div class="h1" style="${px(56, 118)}">Materials</div><div class="abs lbl" style="${px(58, 196)}">Store B · last sync ${clock()}</div>
-  <div class="abs" style="${px(56, 236)};font:300 140px var(--sans)">≈4</div>
+  <div class="abs cnt" style="${px(56, 236)};font:300 140px var(--sans)">≈4</div>
   <div class="abs" style="${px(62, 420)};font:300 24px var(--sans)">Hulls of stock left</div>
   <div class="abs" style="${px(62, 460)};font:400 13px var(--mono);letter-spacing:.06em;color:var(--or)">LIMITED BY HARDENER</div>
-  <img class="abs" src="art/materials.svg" style="${px(450, 140, 1190, 760)}">
+  <div class="abs art" data-art="materials" style="${px(450, 140, 1190, 760)}"></div>
   ${m(56, 'Flax rolls', '38', 'rolls', '≈ 6 hulls', 12, 'rgba(255,255,255,.95)')}
   ${m(512, 'Bio-resin', '1,240', 'L', '≈ 4 hulls', 10, 'rgba(255,255,255,.95)')}
   ${m(968, 'Hardener', '95', 'L', '≈ 1 hull', 3, 'var(--am)', reorder)}
@@ -294,7 +319,7 @@ SCREENS.reports = () => {
     : ['C7 · Held', 'Resume pending', 'SUPERVISOR SIGN-OFF', 'var(--am)'];
   return `${chrome('reports')}
   <div class="h1" style="${px(56, 118)}">Reports</div><div class="abs lbl" style="${px(58, 196)}">3 open · 5 info · sorted by severity</div>
-  <img class="abs" src="art/${c7 === 'resumed' ? 'reports_ok' : 'reports'}.svg" style="${px(683, 240, 1237, 780)}">
+  <div class="abs art" data-art="${c7 === 'resumed' ? 'reports_ok' : 'reports'}" style="${px(683, 240, 1237, 780)}"></div>
   ${rows.map(([cell, sev, title, sub, b], i) => {
     const acked = b && b[2].startsWith('ack') && S.acked[b[2]];
     return `<div class="card" style="${px(56, 252 + i * 156, 760, 140)}">
@@ -325,7 +350,9 @@ SCREENS.setup = () => {
   <div class="cam big" id="scam"><video id="svid" playsinline muted autoplay></video><canvas id="scv"></canvas>
     <div class="camlbl"><i id="sdot"></i><span id="stxt">STARTING CAMERA</span></div></div>
   ${person(PEOPLE.manasvi, 252)}${person(PEOPLE.maitreyi, 492)}
-  <div class="card" style="${px(1000, 732, 864, 196)}"><div class="hd">Live match</div><div class="sub lbl">Threshold ${face.THRESHOLD}</div>
+  <div class="card" style="${px(1000, 732, 864, 196)}"><div class="hd">Live match</div><div class="sub lbl">Threshold ${face.THRESHOLD} · ${STANDALONE ? 'home-screen app' : 'browser'}</div>
+    <button class="btn dk" style="${px(520, 24, 152, 56)};font-size:16px" data-act="faceCopy">Copy faces</button>
+    <button class="btn dk" style="${px(688, 24, 152, 56)};font-size:16px" data-act="facePaste">Paste faces</button>
     <div class="abs" id="smatch" style="${px(24, 92)};font:300 44px var(--sans)">—</div></div>
   <button class="btn dk" style="${px(1000, 960, 420, 72)};font-size:18px" data-act="resetDemo">Reset demo</button>
   <button class="btn or" style="${px(1444, 960, 420, 72)};font-size:18px" data-act="setupDone">Done</button>`;
@@ -339,14 +366,20 @@ function go(name, p = {}) {
   if (name !== 'idle' && name !== 'badge' && name !== 'setup' && !S.user) { current = 'idle'; params = {}; }
   render(true);
 }
-function render(anim) {
+// anim = true when arriving on a screen (line art draws in, numbers count up); false for in-place state updates.
+function render(anim, enter = 'fade') {
   screenEl.innerHTML = SCREENS[current](params);
-  if (anim) { screenEl.classList.remove('fade'); void screenEl.offsetWidth; screenEl.classList.add('fade'); }
+  screenEl.dataset.mode = { queue: 'mid', reports: 'mid' }[current] || '';
+  screenEl.classList.toggle('intro', !!anim);
+  bands(screenEl);
+  if (anim) { screenEl.classList.remove('fade', 'rise'); void screenEl.offsetWidth; screenEl.classList.add(enter); countUp(screenEl); }
+  [...screenEl.querySelectorAll(':scope > .card')].forEach((c, i) => c.style.setProperty('--i', i));
+  hydrateArt(screenEl, anim);
   clearInterval(feedTimer);
   const feed = document.getElementById('feed');
   if (feed) { let i = 0; feedTimer = setInterval(() => { i = (i + 1) % 27; feed.src = `feed/f${String(i).padStart(2, '0')}.jpg`; }, 140); }
   if (current === 'setup') setupLoop(); else stopSetup();
-  if (current === 'idle') bindLogoHold();
+  if (current === 'idle') { bindLogoHold(); bindSwipe(); }
   clearTimeout(idleTimer);
   if (current === 'badge') idleTimer = setTimeout(() => { if (current === 'badge' && !overlay.innerHTML) go('idle'); }, 45000);
 }
@@ -365,6 +398,7 @@ function toast(text, tone = '', action = null, ms = 6000) {
   document.querySelector('#overlay .toast')?.remove();
   const el = document.createElement('div');
   el.className = `toast ${tone}`;
+  el.style.marginTop = `${TOPPAD}px`;
   el.innerHTML = `<i></i><span>${esc(text)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`;
   if (action) el.querySelector('button').onclick = () => { el.remove(); action[1](); };
   overlay.appendChild(el);
@@ -377,6 +411,7 @@ function modal(html, x, y, w, h) {
   const box = document.createElement('div'); box.className = 'modal layer'; box.style.cssText = px(x, y, w, h); box.innerHTML = html;
   dim.onclick = () => closeLayer('.layer');
   overlay.append(dim, box);
+  bands(overlay);
   return box;
 }
 
@@ -386,7 +421,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
   return new Promise(resolve => {
     closeLayer('.layer');
     const dim = document.createElement('div'); dim.className = 'dim layer';
-    const pop = document.createElement('div'); pop.className = 'pop layer'; pop.dataset.state = 'scan';
+    const pop = document.createElement('div'); pop.className = 'pop layer'; pop.dataset.state = 'scan'; pop.style.top = '250px';
     pop.innerHTML = `
       <div class="cam" id="pcam"><video id="pvid" playsinline muted autoplay></video><canvas id="pcv"></canvas>
         <div class="guide"></div>${BRACKETS}<div class="scan"></div>
@@ -399,6 +434,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       <div class="abs lbl" id="pnote" style="${px(24, 496)};font-size:10px;opacity:.6">Face data stays on this tablet</div>
       <div class="pbtns" id="pbtns"></div>`;
     overlay.append(dim, pop);
+    bands(overlay);
     const $ = id => pop.querySelector('#' + id);
     let run = 0;  // bumps to cancel any running detection loop
     const text = (title, sub, foot = '') => { $('ptitle').textContent = title; $('psub').textContent = sub; $('pfoot').textContent = foot; };
@@ -455,8 +491,13 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       try { await face.load(); } catch { if (my === run) fail('Face check unavailable', 'Models did not load · check the connection'); return; }
       if (my !== run) return;
       const m = face.matcher();
-      if (!m) { run++; text('No faces set up yet', 'Open setup from the idle screen', ''); buttons([['Choose person', manual, 'or'], cancelBtn]); return; }
-      try { await face.startCamera($('pvid')); } catch { if (my === run) fail('Camera blocked', 'Allow camera access for this site'); return; }
+      if (!m) {
+        run++; pop.dataset.state = 'deny'; $('ptxt').textContent = 'NO FACE SAMPLES';
+        text(STANDALONE ? 'No faces set up in this app' : 'No faces set up yet', STANDALONE ? 'The home-screen app keeps its own data · set up here once' : 'Set up faces once on this tablet');
+        buttons([['Set up faces', () => { finish(null); go('setup'); }, 'or'], ['Choose person', manual], cancelBtn]);
+        return;
+      }
+      try { await face.startCamera($('pvid')); } catch (e) { if (my === run) fail('Camera unavailable', `${e && e.name || 'Error'} · allow camera access in Settings`); return; }
       if (my !== run) { face.stopCamera(); return; }
       const t0 = performance.now(); let last = null, n = 0, unknownSince = 0;
       while (my === run) {
@@ -509,6 +550,86 @@ async function setupLoop() {
 }
 function stopSetup() { if (setupRun) { setupRun++; face.stopCamera(); } }
 
+// ---------- line art: inline the Figma SVGs so the strokes can draw in and move
+const ART = {};
+const artText = name => (ART[name] = ART[name] || fetch(`art/${name}.svg`).then(r => r.text()));
+['idle', 'badge', 'floor', 'cell', 'fault', 'materials', 'reports', 'reports_ok'].forEach(artText);
+const STROKED = 'path,line,circle,ellipse,rect,polyline,polygon';
+async function hydrateArt(root, intro) {
+  for (const el of root.querySelectorAll('.art[data-art]')) {
+    const txt = await artText(el.dataset.art);
+    if (!el.isConnected) return;
+    el.innerHTML = txt;
+    const svg = el.querySelector('svg');
+    svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
+    animateArt(svg, el.dataset.flow !== 'off', intro);
+  }
+}
+function animateArt(svg, flow, intro) {
+  const shapes = [...svg.querySelectorAll(STROKED)].filter(n => { const s = n.getAttribute('stroke'); return s && s !== 'none'; });
+  const settle = () => {
+    for (const p of shapes) {
+      p.classList.remove('draw'); p.removeAttribute('pathLength'); p.style.animationDelay = '';
+      const c = (p.getAttribute('stroke') || '').toUpperCase();
+      if (c === '#E0301E') p.classList.add('alert-rd');
+      else if (c === '#F2B33D') p.classList.add('alert-am');
+      else if (flow && c === '#D9B979') travel(p, 'flow-gold');
+      else if (flow && c === '#E85002') travel(p, 'flow-or');
+    }
+  };
+  if (!intro) return settle();
+  svg.classList.add('svg-in');
+  shapes.forEach((p, i) => { p.setAttribute('pathLength', '1'); p.classList.add('draw'); p.style.animationDelay = `${(i / shapes.length) * 0.6}s`; });
+  setTimeout(() => svg.isConnected && settle(), 1900);
+}
+// A bright copy of the stroke with a short dash that runs along it (tape being laid, light running round the ring).
+function travel(p, cls) {
+  const c = p.cloneNode();
+  c.removeAttribute('id'); c.setAttribute('pathLength', '1'); c.classList.add(cls);
+  p.after(c);
+}
+
+// ---------- numbers count up when a screen opens
+function countUp(root) {
+  for (const el of root.querySelectorAll('.cnt')) {
+    const node = [...el.childNodes].find(n => n.nodeType === 3 && /\d/.test(n.textContent));
+    if (!node) continue;
+    const full = node.textContent, m = full.match(/[\d,]+/);
+    const target = parseInt(m[0].replace(/,/g, ''), 10), comma = m[0].includes(',');
+    const t0 = performance.now(), dur = 900;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      const v = Math.round(target * e);
+      node.textContent = full.replace(m[0], comma ? v.toLocaleString('en-US') : String(v));
+      if (k < 1 && node.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+
+// ---------- idle: swipe up to badge in (the screen follows the finger, past the threshold it slides away)
+function bindSwipe() {
+  let y0 = null, t0 = 0, dy = 0;
+  const reset = () => { screenEl.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s'; screenEl.style.transform = ''; screenEl.style.opacity = ''; };
+  screenEl.onpointerdown = e => { if (current !== 'idle' || e.target.closest('#logo')) return; y0 = e.clientY; t0 = performance.now(); dy = 0; screenEl.style.transition = 'none'; };
+  screenEl.onpointermove = e => {
+    if (y0 == null) return;
+    dy = Math.min(0, e.clientY - y0);
+    screenEl.style.transform = `translateY(${dy / SCALE}px)`;
+    screenEl.style.opacity = String(1 + dy / (innerHeight * 0.9));
+  };
+  screenEl.onpointerup = screenEl.onpointercancel = () => {
+    if (y0 == null) return;
+    const v = -dy / Math.max(1, performance.now() - t0);
+    y0 = null;
+    if (dy < -innerHeight * 0.12 || (dy < -30 && v > 0.6)) {
+      screenEl.style.transition = 'transform .3s ease-in, opacity .3s';
+      screenEl.style.transform = `translateY(${-(DY + 1080) * 0.5}px)`; screenEl.style.opacity = '0';
+      setTimeout(() => { screenEl.style.transition = 'none'; screenEl.style.transform = ''; screenEl.style.opacity = ''; current = 'badge'; params = {}; render(true, 'rise'); }, 280);
+    } else reset();
+  };
+}
+
 // ---------- long-press the idle logo to open setup
 function bindLogoHold() {
   const logo = document.getElementById('logo');
@@ -522,7 +643,7 @@ function bindLogoHold() {
 
 // ---------- actions
 const A = {
-  toBadge: () => go('badge'),
+  toBadge: () => { current = 'badge'; params = {}; render(true, 'rise'); },
   toIdle: () => go('idle'),
   async badgeRead() {
     const pad = document.getElementById('pad');
@@ -576,6 +697,7 @@ const A = {
     dim.onclick = () => closeLayer('.layer');
     m.querySelector('[data-x=out]').onclick = () => { closeLayer('.layer'); S.user = null; save(); go('idle'); };
     overlay.append(dim, m);
+    bands(overlay);
   },
   sample(id) {
     if (!lastDet) return toast('No face in view yet', 'am');
@@ -585,6 +707,20 @@ const A = {
   },
   clearSamples(id) { face.clearSamples(id); document.getElementById('n_' + id).textContent = 0; toast(`Cleared ${PEOPLE[id].full}`); },
   resetDemo() { resetDemo(); toast('Demo reset · C7 is held again'); },
+  // Safari and the home-screen app keep separate storage, so face samples can be copied across.
+  async faceCopy() {
+    const data = face.exportSamples();
+    if (data === '{}') return toast('No samples to copy yet', 'am');
+    try { await navigator.clipboard.writeText(data); toast('Face samples copied · open the other app and tap Paste faces'); }
+    catch { toast('Copy failed · this browser blocked the clipboard', 'rd'); }
+  },
+  async facePaste() {
+    let data = '';
+    try { data = await navigator.clipboard.readText(); } catch { data = prompt('Paste the face samples here') || ''; }
+    const n = face.importSamples(data);
+    if (n == null) return toast('Nothing to paste · copy faces in the other app first', 'am');
+    render(); toast(`Pasted ${n} face samples`);
+  },
   setupDone: () => go(S.user ? 'floor' : 'idle'),
 };
 
@@ -628,6 +764,7 @@ function fromHash() {
   return true;
 }
 addEventListener('hashchange', fromHash);
+fit();
 if (S.c7 === 'paged') scheduleTech();
 if (!fromHash()) go(S.user ? (S.user === 'maitreyi' ? 'floor' : 'cell') : 'idle', S.user === 'manasvi' ? { id: 'c1' } : {});
 face.load().catch(() => {});  // warm up the models in the background

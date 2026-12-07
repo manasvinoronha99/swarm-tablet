@@ -166,3 +166,43 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .cam.big { left: 56px; top: 252px; width: 900px; height: 676px; }
 .hot { position: absolute; border-radius: 12px; }
 .hot:active { background: rgba(255,255,255,.04); }
+
+/* ---------- motion */
+#stage { touch-action: none; }
+#screen.rise { animation: rise .45s cubic-bezier(.2,.8,.2,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(80px); } to { opacity: 1; transform: none; } }
+
+/* line art: strokes draw in when a screen opens, then gold tape and the orange ring keep moving */
+.art svg { display: block; overflow: visible; }
+.svg-in { animation: fade .5s ease-out; }
+.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.3s cubic-bezier(.45,0,.2,1) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.flow-gold { stroke: #F4E2B4; stroke-opacity: .95; stroke-dasharray: .035 .075; animation: travel 9s linear infinite; pointer-events: none; }
+.flow-or { stroke: #FF8A45; stroke-opacity: 1; stroke-width: 3; stroke-dasharray: .07 .93; animation: travel 3.2s linear infinite; pointer-events: none; }
+@keyframes travel { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.alert-rd { animation: blink 1.4s ease-in-out infinite; }
+.alert-am { animation: blink 2.4s ease-in-out infinite; }
+@keyframes blink { 50% { stroke-opacity: .3; } }
+
+/* cards and bars arrive in sequence */
+#screen.intro > .card { animation: cardin .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms + .15s); }
+@keyframes cardin { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+#screen.intro .grow { transform-origin: left center; animation: grow .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms + .35s); }
+@keyframes grow { from { transform: scaleX(0); } }
+#screen.intro .pop { animation: popin .35s ease-out both; animation-delay: calc(var(--i, 0) * 28ms + .45s); }
+@keyframes popin { from { opacity: 0; transform: scaleY(.2); } }
+
+/* idle: swipe up hint */
+.swipe { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 18px; padding-bottom: 28px; }
+.chev { position: relative; width: 44px; height: 64px; }
+.chev i { position: absolute; left: 8px; width: 28px; height: 28px; border-left: 2px solid var(--w); border-top: 2px solid var(--w);
+  transform: rotate(45deg); opacity: 0; animation: chev 1.8s ease-in-out infinite; }
+.chev i:nth-child(1) { top: 40px; animation-delay: 0s; }
+.chev i:nth-child(2) { top: 22px; animation-delay: .2s; }
+.chev i:nth-child(3) { top: 4px; animation-delay: .4s; }
+@keyframes chev { 0% { opacity: 0; transform: translateY(14px) rotate(45deg); } 40% { opacity: .9; } 80%, 100% { opacity: 0; transform: translateY(-10px) rotate(45deg); } }
+.swipetxt { font: 400 18px var(--sans); opacity: .85; }
+
+/* queue: the now line breathes */
+.nowline { animation: nowline 2.4s ease-in-out infinite; }
+@keyframes nowline { 50% { opacity: .45; } }

@@ -64,6 +64,26 @@ export function clearSamples(id) {
   localStorage.setItem(KEY, JSON.stringify(all));
 }
 
+export function exportSamples() { return JSON.stringify(enrolled()); }
+
+// Returns the number of samples imported, or null if the text isn't sample data.
+export function importSamples(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (!data || typeof data !== 'object') return null;
+  const all = enrolled();
+  let n = 0;
+  for (const [id, list] of Object.entries(data)) {
+    if (!Array.isArray(list)) continue;
+    const ok = list.filter(d => Array.isArray(d) && d.length === 128);
+    all[id] = (all[id] || []).concat(ok);
+    n += ok.length;
+  }
+  if (!n) return null;
+  localStorage.setItem(KEY, JSON.stringify(all));
+  return n;
+}
+
 export function matcher() {
   const labeled = Object.entries(enrolled())
     .filter(([, v]) => v && v.length)
