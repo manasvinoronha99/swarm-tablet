@@ -1,0 +1,53 @@
+# SWARM tablet prototype
+
+Handheld factory UI for the SWARM hull cells, rebuilt from the Figma "UI v4" screens
+(MCI Project Research, page Week 11). Plain HTML/CSS/JS, no build step.
+
+## Flow
+
+1. **Idle**: tap anywhere.
+2. **Badge In**: tap the badge pad. A small face check pop-up scans the face, shows the match, then closes.
+3. The UI follows whoever was recognised:
+   - **Jordan Pearson**: operator, Clearance 1. Lands on Cell C1 with an alert for C7.
+   - **Ren Okafor**: supervisor, Clearance 3. Lands on the Floor with pending approvals.
+4. **C7 fault**: Page maintenance → the tech clears it after about 8 s (or tap step 03) → Jordan taps
+   **Request resume · R. Okafor**. The Resume button is locked at CL 3. Tapping it opens a face check that
+   only a Clearance 3 face can pass.
+5. Badge out from the name pill (top right). Ren badges in, opens the request from Pending approvals,
+   and taps **Approve resume**. A second face check signs it off, and the resume is logged in Reports.
+
+## Setting up faces (do this once on the iPad)
+
+- Long-press **SWARM** on the idle screen for about 1 second, or open `…/#setup`.
+- Each person looks at the tablet and taps **Add sample** 3 to 5 times, turning slightly between taps.
+- Samples are stored only in this browser (localStorage). Nothing is uploaded.
+- **Reset demo** puts C7 back to held.
+- Backup during a crit: tap the camera view in the pop-up 3 times to choose the person by hand.
+
+## Running
+
+- Locally: `python3 -m http.server 8765`, then open http://127.0.0.1:8765. The camera works on localhost.
+- On the iPad the camera needs HTTPS, so host the folder on GitHub Pages or Netlify.
+  Open the link in Safari, then Share → Add to Home Screen so it opens full screen.
+
+## Direct links (for testing)
+
+`#<user>/<screen>/<cell>/<c7 state>`, for example:
+
+- `#jordan/cell/c7/cleared`
+- `#ren/floor//requested`
+- `#none/idle`
+- `#reset`
+
+The C7 states are `held`, `paged`, `cleared`, `requested` and `resumed`.
+
+## Files
+
+| Path | What it holds |
+| --- | --- |
+| `app.js` | Screens, state and flow |
+| `face.js` | Camera, detection and matching (face-api / tfjs, runs on device) |
+| `art/` | Line art exported from Figma as SVG |
+| `feed/` | "Arm A5 camera" loop, from the Blender wrap render |
+| `vendor/`, `models/` | face-api library and model weights |
+| `test/` | Local test helpers only. Not needed for the demo. |
