@@ -1,9 +1,10 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=11';
-import { ScanViz } from './scanviz.js?v=11';
-import { openEnroll } from './enroll.js?v=11';
+import * as face from './face.js?v=12';
+import { ScanViz } from './scanviz.js?v=12';
+import { openEnroll } from './enroll.js?v=12';
+import * as link from './link.js?v=12';
 
 // People who can sign in on this tablet. Built-ins plus anyone added in setup (kept in localStorage).
 // The role sets the clearance and the screen they land on.
@@ -401,6 +402,7 @@ function render(anim, enter = 'fade') {
   if (anim) { screenEl.classList.remove('fade', 'rise'); void screenEl.offsetWidth; screenEl.classList.add(enter); countUp(screenEl); }
   [...screenEl.querySelectorAll(':scope > .card')].forEach((c, i) => c.style.setProperty('--i', i));
   hydrateArt(screenEl, anim);
+  sendLink();
   clearInterval(feedTimer);
   const feed = document.getElementById('feed');
   if (feed) { let i = 0; feedTimer = setInterval(() => { i = (i + 1) % 27; feed.src = `feed/f${String(i).padStart(2, '0')}.jpg`; }, 140); }
@@ -689,7 +691,7 @@ const A = {
       <div class="abs op7" style="${px(32, 84, 496)};font:400 18px/1.4 var(--sans)">Every ring stops and parks its arms. Anyone can halt, even from the lock screen.</div>
       <button class="btn dk" style="${px(32, 168, 240, 64)};font-size:18px" data-x="no">Cancel</button>
       <button class="btn" style="${px(288, 168, 240, 64)};font-size:18px;background:rgba(224,48,30,.8)" data-x="yes">Halt all</button>`, 680, 400, 560, 264);
-    box.querySelectorAll('[data-x]').forEach(b => (b.onclick = () => { closeLayer('.layer'); if (b.dataset.x === 'yes') toast('Halt sent to all 8 cells', 'rd'); }));
+    box.querySelectorAll('[data-x]').forEach(b => (b.onclick = () => { closeLayer('.layer'); if (b.dataset.x === 'yes') { link.event('halt'); toast('Halt sent to all 8 cells', 'rd'); } }));
   },
   rolemenu: () => {
     if (overlay.querySelector('.menu')) return closeLayer('.layer');
@@ -722,7 +724,7 @@ const A = {
     const id = await faceFlow({ mode: 'login', test: true });
     if (id) toast(`Matched ${PEOPLE[id].full} · ${PEOPLE[id].roleLong}, clearance ${PEOPLE[id].cl}`);
   },
-  resetDemo() { resetDemo(); toast('Demo reset · C7 is held again'); },
+  resetDemo() { resetDemo(); sendLink(); toast('Demo reset · C7 is held again'); },
   // back to wherever setup was opened from: the app (via Manage profiles) or the idle screen
   setupDone: () => (params.from === 'app' && S.user && PEOPLE[S.user] ? go(...me().home) : go('idle')),
 };
@@ -744,8 +746,14 @@ function savePerson(p, shots) {
   toast(current === 'idle' ? `${p.full} saved · swipe up to sign in` : `${p.full} saved · ${shots.length} views · ${ROLES[p.kind].roleLong}, clearance ${ROLES[p.kind].cl}`);
 }
 
+// tell the Blender model what the app is showing (see link.js / swarm_live.py)
+function sendLink() {
+  link.publish({ c7: S.c7, c1paused: !!S.paused, role: me() ? me().kind : null, view: current === 'cell' ? `cell${params.id}` : current });
+}
+
 function resumeC7(id) {
   S.c7 = 'resumed'; S.t.resumed = clock(); S.t.resumedBy = id; save();
+  sendLink();
   if (current === 'cell') render();
 }
 let techTimer = null;
@@ -755,6 +763,7 @@ function techClear() {
   if (S.c7 !== 'paged') return;
   const byMe = me() && me().kind === 'maintenance';
   S.c7 = 'cleared'; S.t.cleared = clock(); S.t.clearedBy = byMe ? S.user : 'tech'; save();
+  sendLink();
   if (current === 'cell' && params.id === 'c7') render();
   if (S.user) toast(byMe ? 'A5 cleared · logged to the passport' : 'D. Chen cleared A5 · ready to resume', 'am', current === 'cell' && params.id === 'c7' ? null : ['Open C7', () => go('cell', { id: 'c7' })]);
 }
