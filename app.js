@@ -1,9 +1,9 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=10';
-import { ScanViz } from './scanviz.js?v=10';
-import { openEnroll } from './enroll.js?v=10';
+import * as face from './face.js?v=11';
+import { ScanViz } from './scanviz.js?v=11';
+import { openEnroll } from './enroll.js?v=11';
 
 // People who can sign in on this tablet. Built-ins plus anyone added in setup (kept in localStorage).
 // The role sets the clearance and the screen they land on.
@@ -378,9 +378,6 @@ SCREENS.setup = () => {
   ${list.map(cardP).join('')}
   ${list.length < 12 ? `<button class="abs addp" style="${px(ax, ay, 436, 220)}" data-act="enroll"><b>+</b><span>Add person</span></button>` : ''}
   <button class="btn dk" style="${px(56, 960, 300, 72)};font-size:18px" data-act="testFace"><span class="row">${FACE()}Test sign-in</span></button>
-  <button class="btn dk" style="${px(372, 960, 230, 72)};font-size:18px" data-act="faceCopy">Copy faces</button>
-  <button class="btn dk" style="${px(618, 960, 230, 72)};font-size:18px" data-act="facePaste">Paste faces</button>
-  <div class="abs lbl" style="${px(866, 988)}">${STANDALONE ? 'Home-screen app' : 'Browser'}</div>
   <button class="btn dk" style="${px(1240, 960, 300, 72)};font-size:18px" data-act="resetDemo">Reset demo</button>
   <button class="btn or" style="${px(1564, 960, 300, 72)};font-size:18px" data-act="setupDone">Done</button>`;
 };
@@ -726,29 +723,6 @@ const A = {
     if (id) toast(`Matched ${PEOPLE[id].full} · ${PEOPLE[id].roleLong}, clearance ${PEOPLE[id].cl}`);
   },
   resetDemo() { resetDemo(); toast('Demo reset · C7 is held again'); },
-  // Safari and the home-screen app keep separate storage, so people and their faces can be copied across.
-  async faceCopy() {
-    const faces = face.enrolled();
-    if (!Object.keys(faces).length) return toast('No faces to copy yet', 'am');
-    const data = JSON.stringify({ swarm: 2, people: storedPeople(), faces, thumbs: thumbs() });
-    try { await navigator.clipboard.writeText(data); toast('Copied · open the other app, long-press SWARM, tap Paste faces'); }
-    catch { toast('Copy failed · this browser blocked the clipboard', 'rd'); }
-  },
-  async facePaste() {
-    let text = '';
-    try { text = await navigator.clipboard.readText(); } catch { text = prompt('Paste the copied faces here') || ''; }
-    let data = null; try { data = JSON.parse(text); } catch {}
-    if (data && data.swarm === 2) {
-      localStorage.setItem(PKEY, JSON.stringify({ ...storedPeople(), ...data.people }));
-      localStorage.setItem(TKEY, JSON.stringify({ ...thumbs(), ...data.thumbs }));
-      for (const id of Object.keys(data.faces)) face.clearSamples(id);
-      const n = face.importSamples(JSON.stringify(data.faces)) || 0;
-      loadPeople(); render(); return toast(`Pasted ${Object.keys(data.faces).length} people · ${n} views`);
-    }
-    const n = face.importSamples(text);
-    if (n == null) return toast('Nothing to paste · copy faces in the other app first', 'am');
-    render(); toast(`Pasted ${n} face samples`);
-  },
   // back to wherever setup was opened from: the app (via Manage profiles) or the idle screen
   setupDone: () => (params.from === 'app' && S.user && PEOPLE[S.user] ? go(...me().home) : go('idle')),
 };
