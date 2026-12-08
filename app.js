@@ -1,9 +1,9 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=9';
-import { ScanViz } from './scanviz.js?v=9';
-import { openEnroll } from './enroll.js?v=9';
+import * as face from './face.js?v=10';
+import { ScanViz } from './scanviz.js?v=10';
+import { openEnroll } from './enroll.js?v=10';
 
 // People who can sign in on this tablet. Built-ins plus anyone added in setup (kept in localStorage).
 // The role sets the clearance and the screen they land on.
@@ -389,6 +389,8 @@ SCREENS.setup = () => {
 let current = 'idle', params = {};
 let feedTimer = null, idleTimer = null;
 function go(name, p = {}) {
+  if (overlay.querySelector('.layer')) { face.stopCamera(); closeLayer('.layer'); }
+  if (name === 'idle' && S.user) { S.user = null; save(); }
   current = name; params = p;
   if (name !== 'idle' && name !== 'setup' && !S.user) { current = 'idle'; params = {}; }
   render(true);
@@ -471,7 +473,8 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '', test = false 
     };
     const finish = async v => { run++; viz.hold(); face.stopCamera(); setTimeout(() => viz.stop(), 400); pop.classList.add('out'); await sleep(220); closeLayer('.layer'); resolve(v); };
     const cancelBtn = ['Cancel', () => finish(null)];
-    const fail = (title, sub) => { run++; viz.hold(); face.stopCamera(); setSt('deny'); text(title, sub); $('pclr').innerHTML = ''; buttons([['Try again', start, 'or'], cancelBtn]); };
+    const addNew = ['Add new person', () => { finish(null).then(() => A.enroll()); }];
+    const fail = (title, sub) => { run++; viz.hold(); face.stopCamera(); setSt('deny'); text(title, sub); $('pclr').innerHTML = ''; buttons(mode === 'login' && !test ? [['Try again', start, 'or'], addNew, cancelBtn] : [['Try again', start, 'or'], cancelBtn]); };
     const manual = () => {
       run++; viz.hold(); face.stopCamera(); setSt('scan');
       text('Choose who is holding the tablet', 'Manual fallback for the demo');
@@ -521,7 +524,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '', test = false 
       if (!m) {
         run++; setSt('deny'); $('ptxt').textContent = 'NO FACE SAMPLES';
         text(STANDALONE ? 'No faces set up in this app' : 'No faces set up yet', STANDALONE ? 'The home-screen app keeps its own data · set up here once' : 'Set up faces once on this tablet');
-        buttons([['Set up faces', () => { finish(null); go('setup'); }, 'or'], ['Choose person', manual], cancelBtn]);
+        buttons([['Add new person', () => { finish(null).then(() => A.enroll()); }, 'or'], ['Choose person', manual], cancelBtn]);
         return;
       }
       try { await face.startCamera($('pvid')); } catch (e) { if (my === run) fail('Camera unavailable', `${e && e.name || 'Error'} · allow camera access in Settings`); return; }
@@ -695,8 +698,9 @@ const A = {
     if (overlay.querySelector('.menu')) return closeLayer('.layer');
     const dim = document.createElement('div'); dim.className = 'layer'; dim.style.cssText = 'position:absolute;inset:0';
     const m = document.createElement('div'); m.className = 'menu layer'; m.style.cssText = px(1384, 98, 300);
-    m.innerHTML = `<div class="lbl" style="padding:10px 18px 6px">${me().full} · clearance ${me().cl}</div><button data-x="out">Sign out</button>`;
+    m.innerHTML = `<div class="lbl" style="padding:10px 18px 6px">${me().full} · clearance ${me().cl}</div><button data-x="profiles">Manage profiles</button><button data-x="out">Sign out</button>`;
     dim.onclick = () => closeLayer('.layer');
+    m.querySelector('[data-x=profiles]').onclick = () => { closeLayer('.layer'); go('setup', { from: 'app' }); };
     m.querySelector('[data-x=out]').onclick = () => { closeLayer('.layer'); S.user = null; save(); go('idle'); };
     overlay.append(dim, m);
     bands(overlay);
@@ -745,7 +749,8 @@ const A = {
     if (n == null) return toast('Nothing to paste · copy faces in the other app first', 'am');
     render(); toast(`Pasted ${n} face samples`);
   },
-  setupDone: () => (S.user && PEOPLE[S.user] ? go(...me().home) : go('idle')),
+  // back to wherever setup was opened from: the app (via Manage profiles) or the idle screen
+  setupDone: () => (params.from === 'app' && S.user && PEOPLE[S.user] ? go(...me().home) : go('idle')),
 };
 
 function savePerson(p, shots) {
@@ -762,7 +767,7 @@ function savePerson(p, shots) {
   };
   img.src = shots[0].img;
   render();
-  toast(`${p.full} saved · ${shots.length} views · ${ROLES[p.kind].roleLong}, clearance ${ROLES[p.kind].cl}`);
+  toast(current === 'idle' ? `${p.full} saved · swipe up to sign in` : `${p.full} saved · ${shots.length} views · ${ROLES[p.kind].roleLong}, clearance ${ROLES[p.kind].cl}`);
 }
 
 function resumeC7(id) {
