@@ -213,3 +213,36 @@ img { -webkit-user-drag: none; pointer-events: none; }
 .cam canvas.sv-still { opacity: 0; }
 .cam { background: #000; }
 .cam .camlbl { z-index: 2; }
+
+/* setup: people grid */
+.addp { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px rgba(167,167,167,.3); background: rgba(167,167,167,.04); font: 400 20px var(--sans); }
+.addp b { font: 200 56px/1 var(--sans); opacity: .8; }
+.addp:active { background: rgba(167,167,167,.1); }
+
+/* enrolment */
+.enroll { background: rgba(24,24,24,.97); }
+.field { background: rgba(0,0,0,.35); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1.5px rgba(167,167,167,.3);
+  color: var(--w); font: 300 32px var(--sans); padding: 0 22px; outline: none; -webkit-user-select: text; user-select: text; }
+.field:focus { box-shadow: inset 0 0 0 1.5px var(--or); }
+.field::placeholder { color: rgba(249,249,249,.3); }
+.shake { animation: shake .4s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.rolecard { border-radius: 6px; text-align: left; background: rgba(167,167,167,.08); box-shadow: inset 0 0 0 1.5px rgba(167,167,167,.18); }
+.rolecard.on { background: rgba(232,80,2,.1); box-shadow: inset 0 0 0 2px var(--or); }
+.rolecard .rt { position: absolute; left: 22px; top: 22px; font: 400 24px var(--sans); }
+.rolecard .rd { position: absolute; left: 22px; top: 62px; right: 22px; font: 400 16px/1.35 var(--sans); opacity: .6; }
+.rolecard .rc { position: absolute; right: 18px; top: 20px; }
+.vpad { position: relative; }
+.vcell { position: absolute; border-radius: 8px; overflow: hidden; background: rgba(167,167,167,.06); box-shadow: inset 0 0 0 1.5px rgba(167,167,167,.22); transition: box-shadow .2s; }
+.vcell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: fade .3s; }
+.vcell .lbl { position: absolute; left: 10px; bottom: 8px; color: rgba(249,249,249,.7); text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.vcell.done { box-shadow: inset 0 0 0 1.5px rgba(249,249,249,.7); }
+.vcell.tgt { box-shadow: inset 0 0 0 2px var(--or); animation: tgt 1.2s ease-in-out infinite; }
+@keyframes tgt { 50% { box-shadow: inset 0 0 0 2px rgba(232,80,2,.35); } }
+.vdot { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--w);
+  box-shadow: 0 0 0 6px rgba(249,249,249,.15); opacity: .25; transition: transform .1s linear, opacity .2s; pointer-events: none; }
+.vdot.ok { background: var(--or); box-shadow: 0 0 0 8px rgba(232,80,2,.25); }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+.flash.go { animation: flash .45s ease-out; }
+@keyframes flash { 0% { opacity: .7; } 100% { opacity: 0; } }

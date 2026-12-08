@@ -1,13 +1,42 @@
 // SWARM tablet prototype. Screens are rebuilt from the Figma "UI v4" frames (1920 x 1080 coordinates).
 // Flow: Idle -> swipe up -> face check pop-up -> the home for whoever was recognised.
 // Manasvi (operator, CL 1) can request a resume on C7; Maitreyi (supervisor, CL 3) approves it with a second face check.
-import * as face from './face.js?v=8';
-import { ScanViz } from './scanviz.js?v=8';
+import * as face from './face.js?v=9';
+import { ScanViz } from './scanviz.js?v=9';
+import { openEnroll } from './enroll.js?v=9';
 
-const PEOPLE = {
-  manasvi:  { id: 'manasvi', name: 'M. Noronha', full: 'Manasvi Noronha', role: 'Operator', roleLong: 'Cell operator', cl: 1, ini: 'MN' },
-  maitreyi: { id: 'maitreyi', name: 'M. Verma', full: 'Maitreyi Verma', role: 'Supervisor', roleLong: 'Shift supervisor', cl: 3, ini: 'MV' },
+// People who can sign in on this tablet. Built-ins plus anyone added in setup (kept in localStorage).
+// The role sets the clearance and the screen they land on.
+const ROLES = {
+  operator:    { role: 'Operator',    roleLong: 'Cell operator',     cl: 1, home: ['cell', { id: 'c1' }], does: 'Runs cells · requests resumes' },
+  materials:   { role: 'Materials',   roleLong: 'Material handler',  cl: 1, home: ['materials', {}],      does: 'Stock and deliveries' },
+  maintenance: { role: 'Maintenance', roleLong: 'Maintenance tech',  cl: 2, home: ['cell', { id: 'c7' }], does: 'Clears faults on site' },
+  supervisor:  { role: 'Supervisor',  roleLong: 'Shift supervisor',  cl: 3, home: ['floor', {}],          does: 'Approves resumes and builds' },
 };
+const BUILTIN = {
+  manasvi:  { id: 'manasvi',  full: 'Manasvi Noronha', kind: 'supervisor' },
+  maitreyi: { id: 'maitreyi', full: 'Maitreyi Verma',  kind: 'operator' },
+};
+const PKEY = 'swarm_people', TKEY = 'swarm_thumbs';
+let PEOPLE = {};
+function person(p) {
+  const parts = p.full.trim().split(/\s+/);
+  const name = parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : parts[0];
+  const ini = (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+  return { ...p, ...ROLES[p.kind], name, ini };
+}
+function storedPeople() { try { return JSON.parse(localStorage.getItem(PKEY) || '{}'); } catch { return {}; } }
+function loadPeople() {
+  PEOPLE = {};
+  for (const [k, v] of Object.entries({ ...BUILTIN, ...storedPeople() })) if (v && ROLES[v.kind]) PEOPLE[k] = person(v);
+}
+function putPerson(p) { const all = storedPeople(); all[p.id] = { id: p.id, full: p.full, kind: p.kind }; localStorage.setItem(PKEY, JSON.stringify(all)); loadPeople(); }
+function dropPerson(id) { const all = storedPeople(); all[id] = null; localStorage.setItem(PKEY, JSON.stringify(all)); face.clearSamples(id); const t = thumbs(); delete t[id]; localStorage.setItem(TKEY, JSON.stringify(t)); loadPeople(); }
+function thumbs() { try { return JSON.parse(localStorage.getItem(TKEY) || '{}'); } catch { return {}; } }
+loadPeople();
+const nm = id => (PEOPLE[id] ? PEOPLE[id].name : 'an operator');
+// the supervisor a request goes to: a clearance 3 person other than whoever is signed in
+const sup = () => Object.values(PEOPLE).find(p => p.cl >= 3 && p.id !== S.user) || Object.values(PEOPLE).find(p => p.cl >= 3) || { id: '', name: 'a supervisor' };
 const TABS = ['floor', 'queue', 'materials', 'reports'];
 const C7_STATES = ['held', 'paged', 'cleared', 'requested', 'resumed'];
 
@@ -39,6 +68,7 @@ const safeProbe = document.createElement('div');
 safeProbe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden';
 document.body.appendChild(safeProbe);
 function fit() {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const iw = innerWidth, ih = innerHeight;
   let H = 1080;
   if (iw / ih < 1920 / 1080) { SCALE = iw / 1920; H = Math.round(ih / SCALE); } else SCALE = ih / 1080;
@@ -62,6 +92,7 @@ function bands(root) {
   }
 }
 addEventListener('resize', fit);
+document.addEventListener('focusout', () => setTimeout(fit, 300));
 
 // ---------- small html helpers
 const px = (x, y, w, h) => `left:${x}px;top:${y}px;${w != null ? `width:${w}px;` : ''}${h != null ? `height:${h}px;` : ''}`;
@@ -117,7 +148,7 @@ SCREENS.floor = () => {
   const items = [];
   if (c7 !== 'resumed') {
     const sub = { held: 'Waiting on maintenance', paged: 'Maintenance on the way', cleared: 'A5 cleared · ready for sign-off',
-      requested: S.user === 'manasvi' ? `Sent by you · ${S.t.requested}` : `Requested by M. Noronha · ${S.t.requested}` }[c7];
+      requested: S.t.requestedBy === S.user ? `Sent by you · ${S.t.requested}` : `Requested by ${nm(S.t.requestedBy)} · ${S.t.requested}` }[c7];
     items.push({ cell: 'C7', cc: 'c-rd', title: `Resume C7 · A5 ${['held', 'paged'].includes(c7) ? 'held' : 'cleared'}`, sub, subc: c7 === 'requested' ? 'c-am' : 'op5', act: 'review', hot: c7 === 'requested' || c7 === 'cleared' });
   }
   items.push({ cell: 'C3', cc: 'c-am', title: 'Start HB-22 tube 1', sub: 'Pontoon · ring S · materials ready', subc: 'op5', act: 'other' });
@@ -131,7 +162,8 @@ SCREENS.floor = () => {
             : `<div class="abs" style="${px(536, 30)}">${LOCK(.45)}</div>`}
     </div>`).join('');
   const jp = ['cleared', 'requested'].includes(c7) ? 'C7 · 3.1 m from ring' : 'C3 · 4.2 m from ring';
-  const people = [['M. Noronha', 'OPERATOR', jp, ''], ['S. Lee', 'MATERIALS', 'Inside C3 zone', 'c-am'], ['A. Ruiz', 'ASSEMBLY BAY', 'Bay 1', ''],
+  const op = PEOPLE[S.t.requestedBy] || Object.values(PEOPLE).find(p => p.kind === 'operator') || { name: 'J. Rivera', ini: 'JR', id: '' };
+  const people = [[op.name, 'OPERATOR', jp, ''], ['S. Lee', 'MATERIALS', 'Inside C3 zone', 'c-am'], ['A. Ruiz', 'ASSEMBLY BAY', 'Bay 1', ''],
     ['D. Chen', 'OPERATOR', c7 === 'paged' ? 'Walking to C7' : 'C6 · C7 · C8', ''], ['3 visitors', 'TOUR', 'Walkway', '']]
     .map((r, i) => `<i class="abs" style="${px(24, 96 + i * 54, 8, 8)};border-radius:50%;background:${r[3] ? 'var(--am)' : '#777'}"></i>
       <div class="abs" style="${px(46, 86 + i * 54)};font:400 18px var(--sans)">${r[0]}</div>
@@ -149,8 +181,8 @@ SCREENS.floor = () => {
     <div class="abs" style="${px(16, 36)};font:300 34px var(--sans)">Waiting</div><div class="abs lbl c-am" style="${px(16, 86)};color:var(--am)">ZONE NOT CLEAR · S. LEE</div></div>
   <div class="glass abs" style="${px(1404, 124, 240, 112)}"><div class="abs op7" style="${px(16, 14)};font:400 14px var(--sans)">C7 · Hull H-108</div>
     <div class="abs" style="${px(16, 36)};font:300 34px var(--sans)">${c7call[0]}</div><div class="abs lbl" style="${px(16, 86)};color:${c7call[2]}">${c7call[1]}</div></div>
-  ${[['SL', 620, 470], ['MN', ['cleared', 'requested'].includes(c7) ? 1500 : 680, 488], ['AR', 1780, 470]].map(([t, x, y]) =>
-    `<div class="abs" style="${px(x, y, 26, 26)};border-radius:50%;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1px rgba(167,167,167,${t === 'MN' && S.user === 'manasvi' ? .9 : .4});font:400 10px/26px var(--mono);text-align:center">${t}</div>`).join('')}
+  ${[['SL', 620, 470], [op.ini, ['cleared', 'requested'].includes(c7) ? 1500 : 680, 488], ['AR', 1780, 470]].map(([t, x, y]) =>
+    `<div class="abs" style="${px(x, y, 26, 26)};border-radius:50%;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1px rgba(167,167,167,${t === op.ini && S.user === op.id ? .9 : .4});font:400 10px/26px var(--mono);text-align:center">${t}</div>`).join('')}
   ${centers.map((c, i) => hot(c, 'c' + (i + 1))).join('')}
   ${card(56, 667, 620, 372, 'Pending approvals', `${items.length} waiting${cl3 ? '' : ' · supervisor sign-off'}`, ap)}
   ${cl3 ? '' : `<div class="abs" style="${px(270, 688)}">${clr(3)}</div>`}
@@ -199,37 +231,38 @@ function cellC1(id) {
 }
 
 function cellC7() {
-  const c7 = S.c7, u = me(), sup = u.cl >= 3, t = S.t;
+  const c7 = S.c7, u = me(), isSup = u.cl >= 3, tech = u.kind === 'maintenance', t = S.t;
   const cur = { held: 1, paged: 2, cleared: 3, requested: 3, resumed: 4 }[c7];
   const status = {
     held: ['rd', 'Held · Arm A5 stopped'], paged: ['rd', 'Held · maintenance paged'],
-    cleared: ['am', sup ? 'Held · A5 cleared' : 'Held · A5 cleared, waiting on resume'],
-    requested: ['am', sup ? 'Held · resume requested' : 'Held · waiting on M. Verma'],
+    cleared: ['am', isSup ? 'Held · A5 cleared' : 'Held · A5 cleared, waiting on resume'],
+    requested: ['am', isSup ? 'Held · resume requested' : `Held · waiting on ${sup().name}`],
     resumed: ['wt', `Running · resumed ${t.resumed}`] }[c7];
   const copy = {
     held: 'Resin valves locked.\nOther 7 arms parked.\nSafe to approach once\nthe tech locks it out.',
-    paged: `Maintenance paged at ${t.paged}.\nD. Chen is on the way.\nStay outside the ring zone.`,
+    paged: tech ? `Paged at ${t.paged}.\nA5 is locked out for you.\nClear the snag, then mark it done.` : `Maintenance paged at ${t.paged}.\nD. Chen is on the way.\nStay outside the ring zone.`,
     cleared: `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nResuming needs a supervisor.`,
-    requested: sup ? `Tech cleared A5 at ${t.cleared}.\nM. Noronha asked to resume at ${t.requested}.\nArm passed its self-test.`
-                   : `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nRequest sent to M. Verma.`,
-    resumed: `Tech cleared A5 at ${t.cleared}.\n${t.resumedBy === S.user ? 'You' : PEOPLE[t.resumedBy || 'maitreyi'].name} approved at ${t.resumed}.\nWrap continues from ply 9.` }[c7];
+    requested: isSup ? `Tech cleared A5 at ${t.cleared}.\n${nm(t.requestedBy)} asked to resume at ${t.requested}.\nArm passed its self-test.`
+                     : `Tech cleared A5 at ${t.cleared}.\nArm passed its self-test.\nRequest sent to ${sup().name}.`,
+    resumed: `Tech cleared A5 at ${t.cleared}.\n${t.resumedBy === S.user ? 'You' : nm(t.resumedBy)} approved at ${t.resumed}.\nWrap continues from ply 9.` }[c7];
   const steps = ['Check the A5 camera', 'Page a maintenance tech', 'Tech clears it on site', 'Supervisor resumes'].map((s, i) => {
     const st = i < cur ? 'done' : i === cur ? 'cur' : '';
-    const extra = i < cur ? `<span class="x">${CHECK()}</span>` : (i === 2 && c7 === 'paged' ? `<span class="tag lbl c-am" style="color:var(--am)">D. CHEN ON THE WAY</span>` : '');
+    const extra = i < cur ? `<span class="x">${CHECK()}</span>` : (i === 2 && c7 === 'paged' && !tech ? `<span class="tag lbl c-am" style="color:var(--am)">D. CHEN ON THE WAY</span>` : '');
     const tap = i === 2 && c7 === 'paged' ? ' data-act="techClear"' : '';
     return `<div class="step ${st}" style="top:${84 + i * 62}px"${tap}><span class="n">0${i + 1}</span><span class="t">${s}</span>${extra}</div>`;
   }).join('');
   let a1, a2, roleLbl = `${u.role} · Clearance ${u.cl}`;
   const B = (x, y, cls, inner, act, dis) => `<button class="btn ${cls}" style="${px(24, y, 544, 96)}" ${act ? `data-act="${act}"` : ''}${dis ? ' disabled' : ''}>${inner}</button>`;
   if (c7 === 'held') { a1 = B(0, 104, 'or', 'Page maintenance', 'page'); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
+  else if (c7 === 'paged' && tech) { a1 = B(0, 104, 'or', 'Mark A5 cleared', 'techClear'); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
   else if (c7 === 'paged') { a1 = B(0, 104, 'wait', `<span>Maintenance paged</span><small>${t.paged} · D. Chen on the way</small>`, '', 1); a2 = B(0, 216, 'dk', 'Acknowledge', 'ack'); }
-  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${PEOPLE[t.resumedBy || 'maitreyi'].name}</span><small>Signed with face · ${t.resumed}</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
-  else if (sup) {
-    if (c7 === 'requested') roleLbl = 'Supervisor · request from M. Noronha';
+  else if (c7 === 'resumed') { a1 = B(0, 104, 'dk', `<span>Approved · ${nm(t.resumedBy)}</span><small>Signed with face · ${t.resumed}</small>`, '', 1); a2 = B(0, 216, 'dk', 'Back to Floor', 'toFloor'); }
+  else if (isSup) {
+    if (c7 === 'requested') roleLbl = `Supervisor · request from ${nm(t.requestedBy)}`;
     a1 = B(0, 104, 'or', `<span class="row">${FACE()}Approve resume</span>`, 'approve'); a2 = B(0, 216, 'dk', 'Keep held', 'toFloor');
   } else {
-    a1 = c7 === 'cleared' ? B(0, 104, 'or', 'Request resume · M. Verma', 'request')
-                          : B(0, 104, 'wait', `<span>Waiting on M. Verma</span><small>Sent ${t.requested} · supervisor</small>`, '', 1);
+    a1 = c7 === 'cleared' ? B(0, 104, 'or', `Request resume · ${sup().name}`, 'request')
+                          : B(0, 104, 'wait', `<span>Waiting on ${sup().name}</span><small>Sent ${t.requested} · supervisor</small>`, '', 1);
     a2 = B(0, 216, 'lock', `<span class="row">${LOCK(.45)}Resume C7</span>${clr(3)}`, 'lockedResume');
   }
   const faultOn = c7 !== 'resumed';
@@ -297,13 +330,13 @@ SCREENS.reports = () => {
     held: ['var(--rd)', 'Arm A5 fault · cell held', `${minsSince('14:30')} MIN AGO`, ['Page maintenance', 'or', 'page']],
     paged: ['var(--rd)', 'Arm A5 fault · tech paged', `PAGED ${t.paged} · D. CHEN`, ['Open C7', 'dk', 'openC7']],
     cleared: ['var(--am)', 'Arm A5 cleared · resume pending', `CLEARED ${t.cleared}`, ['Open C7', 'or', 'openC7']],
-    requested: ['var(--am)', 'Resume requested · C7', `${t.requested} · M. NORONHA → M. VERMA`, ['Open C7', 'or', 'openC7']],
-    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : PEOPLE[t.resumedBy || 'maitreyi'].name}`, `${t.resumed} · SIGNED WITH FACE`, ['View log', 'dk', 'openC7']] }[c7];
+    requested: ['var(--am)', 'Resume requested · C7', `${t.requested} · ${nm(t.requestedBy).toUpperCase()} → ${sup().name.toUpperCase()}`, ['Open C7', 'or', 'openC7']],
+    resumed: ['rgba(249,249,249,.6)', `Resumed · approved by ${t.resumedBy === S.user ? 'you' : nm(t.resumedBy)}`, `${t.resumed} · SIGNED WITH FACE`, ['View log', 'dk', 'openC7']] }[c7];
   const rows = [['C7', ...c7row],
     ['C3', 'var(--am)', 'Hardener low · about 1 hull left', '18 MIN AGO', ['Acknowledge', 'lt', 'ack:c3']],
     ['C6', 'var(--am)', 'Running 40 min late', '32 MIN AGO', ['Acknowledge', 'lt', 'ack:c6']],
     ['C5', '', 'Cure stage started', '45 MIN AGO', null], ['C1', '', 'Ply 14 of 22 complete', '1 H AGO', null]];
-  const call = c7 === 'resumed' ? ['C7 · Resumed', 'Running', `SIGNED · ${PEOPLE[t.resumedBy || 'maitreyi'].name.toUpperCase()}`, '']
+  const call = c7 === 'resumed' ? ['C7 · Resumed', 'Running', `SIGNED · ${nm(t.resumedBy).toUpperCase()}`, '']
     : ['held', 'paged'].includes(c7) ? ['C7 · Critical', 'Arm A5 fault', c7 === 'held' ? 'PAGE MAINTENANCE' : 'TECH ON THE WAY', 'var(--rd)']
     : ['C7 · Held', 'Resume pending', 'SUPERVISOR SIGN-OFF', 'var(--am)'];
   return `${chrome('reports')}
@@ -325,26 +358,31 @@ SCREENS.reports = () => {
 };
 
 SCREENS.setup = () => {
-  const e = face.enrolled();
-  const person = (p, y) => `<div class="card" style="${px(1000, y, 864, 220)}">
-    <div class="abs" style="${px(28, 28, 56, 56)};border-radius:50%;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1.5px ${p.cl >= 3 ? 'var(--or)' : 'rgba(249,249,249,.8)'};font:400 15px/56px var(--mono);text-align:center">${p.ini}</div>
-    <div class="abs" style="${px(104, 26)};font:300 34px var(--sans)">${p.full}</div>
-    <div class="abs lbl" style="${px(106, 72)}">${p.roleLong} · clearance ${p.cl}</div>
-    <div class="abs" style="${px(28, 132)};font:400 18px var(--sans)">Samples: <span id="n_${p.id}">${(e[p.id] || []).length}</span> <span class="op5">· 5 recommended</span></div>
-    <button class="btn or" style="${px(468, 120, 240, 60)};font-size:17px" data-act="sample" data-arg="${p.id}">Add sample</button>
-    <button class="btn dk" style="${px(724, 120, 112, 60)};font-size:17px" data-act="clearSamples" data-arg="${p.id}">Clear</button></div>`;
+  const e = face.enrolled(), th = thumbs(), list = Object.values(PEOPLE);
+  const slot = i => [56 + (i % 4) * 452, 236 + Math.floor(i / 4) * 236];
+  const cardP = (p, i) => {
+    const [x, y] = slot(i), n = (e[p.id] || []).length;
+    return `<div class="card" style="${px(x, y, 436, 220)}">
+      <div class="abs" style="${px(24, 24, 72, 72)};border-radius:50%;overflow:hidden;background:rgba(51,51,51,.9);box-shadow:inset 0 0 0 1.5px ${p.cl >= 3 ? 'var(--or)' : 'rgba(249,249,249,.7)'};font:400 17px/72px var(--mono);text-align:center">${th[p.id] ? `<img src="${th[p.id]}" style="width:100%;height:100%;object-fit:cover">` : p.ini}</div>
+      <div class="abs" style="${px(116, 26, 296)};font:300 28px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.full)}</div>
+      <div class="abs" style="${px(118, 70)};display:flex;align-items:center;gap:12px"><span class="lbl">${p.roleLong}</span>${clr(p.cl)}</div>
+      <div class="abs" style="${px(24, 124)};display:flex;gap:6px">${[0, 1, 2, 3, 4].map(k => `<i style="width:24px;height:6px;border-radius:2px;background:${k < n ? 'var(--w)' : 'rgba(255,255,255,.15)'}"></i>`).join('')}</div>
+      <div class="abs lbl" style="${px(178, 121)}">${n ? `${n} views` : 'No face yet'}</div>
+      <button class="btn ${n ? 'dk' : 'or'}" style="${px(24, 152, 250, 48)};font-size:16px" data-act="enroll" data-arg="${p.id}">${n ? 'Retake views' : 'Capture views'}</button>
+      <button class="btn dk" style="${px(286, 152, 126, 48)};font-size:16px" data-act="removePerson" data-arg="${p.id}">Remove</button></div>`;
+  };
+  const [ax, ay] = slot(list.length);
   return `<div class="logo" style="${px(56, 44)}">SWARM</div><div class="floorb" style="${px(190, 50)}">Face setup</div>
-  <div class="h1" style="${px(56, 118)}">Set up faces</div>
-  <div class="abs lbl" style="${px(58, 196)}">Look at the tablet and add 3 to 5 samples per person · samples stay on this tablet</div>
-  <div class="cam big" id="scam"><video id="svid" playsinline muted autoplay></video>
-    <div class="camlbl"><i id="sdot"></i><span id="stxt">STARTING CAMERA</span></div></div>
-  ${person(PEOPLE.manasvi, 252)}${person(PEOPLE.maitreyi, 492)}
-  <div class="card" style="${px(1000, 732, 864, 196)}"><div class="hd">Live match</div><div class="sub lbl">Threshold ${face.THRESHOLD} · ${STANDALONE ? 'home-screen app' : 'browser'}</div>
-    <button class="btn dk" style="${px(520, 24, 152, 56)};font-size:16px" data-act="faceCopy">Copy faces</button>
-    <button class="btn dk" style="${px(688, 24, 152, 56)};font-size:16px" data-act="facePaste">Paste faces</button>
-    <div class="abs" id="smatch" style="${px(24, 92)};font:300 44px var(--sans)">—</div></div>
-  <button class="btn dk" style="${px(1000, 960, 420, 72)};font-size:18px" data-act="resetDemo">Reset demo</button>
-  <button class="btn or" style="${px(1444, 960, 420, 72)};font-size:18px" data-act="setupDone">Done</button>`;
+  <div class="h1" style="${px(56, 110)}">People</div>
+  <div class="abs lbl" style="${px(58, 188)}">Everyone who can sign in on this tablet · faces stay on this tablet</div>
+  ${list.map(cardP).join('')}
+  ${list.length < 12 ? `<button class="abs addp" style="${px(ax, ay, 436, 220)}" data-act="enroll"><b>+</b><span>Add person</span></button>` : ''}
+  <button class="btn dk" style="${px(56, 960, 300, 72)};font-size:18px" data-act="testFace"><span class="row">${FACE()}Test sign-in</span></button>
+  <button class="btn dk" style="${px(372, 960, 230, 72)};font-size:18px" data-act="faceCopy">Copy faces</button>
+  <button class="btn dk" style="${px(618, 960, 230, 72)};font-size:18px" data-act="facePaste">Paste faces</button>
+  <div class="abs lbl" style="${px(866, 988)}">${STANDALONE ? 'Home-screen app' : 'Browser'}</div>
+  <button class="btn dk" style="${px(1240, 960, 300, 72)};font-size:18px" data-act="resetDemo">Reset demo</button>
+  <button class="btn or" style="${px(1564, 960, 300, 72)};font-size:18px" data-act="setupDone">Done</button>`;
 };
 
 // ---------- router
@@ -358,7 +396,7 @@ function go(name, p = {}) {
 // anim = true when arriving on a screen (line art draws in, numbers count up); false for in-place state updates.
 function render(anim, enter = 'fade') {
   screenEl.innerHTML = SCREENS[current](params);
-  screenEl.dataset.mode = { queue: 'mid', reports: 'mid' }[current] || '';
+  screenEl.dataset.mode = { queue: 'mid', reports: 'mid', setup: 'mid' }[current] || '';
   screenEl.classList.toggle('intro', !!anim);
   bands(screenEl);
   if (anim) { screenEl.classList.remove('fade', 'rise'); void screenEl.offsetWidth; screenEl.classList.add(enter); countUp(screenEl); }
@@ -367,17 +405,15 @@ function render(anim, enter = 'fade') {
   clearInterval(feedTimer);
   const feed = document.getElementById('feed');
   if (feed) { let i = 0; feedTimer = setInterval(() => { i = (i + 1) % 27; feed.src = `feed/f${String(i).padStart(2, '0')}.jpg`; }, 140); }
-  if (current === 'setup') setupLoop(); else stopSetup();
   if (current === 'idle') { bindLogoHold(); bindSwipe(); }
   clearTimeout(idleTimer);
 }
 function goHome() {
-  if (S.user === 'maitreyi') go('floor');
-  else {
-    go('cell', { id: 'c1' });
-    if (['held', 'paged'].includes(S.c7)) toast('C7 held · Arm A5 torque fault', 'rd', ['Open C7', () => go('cell', { id: 'c7' })]);
-    else if (S.c7 === 'resumed' && S.t.resumedBy !== 'manasvi') toast(`C7 resumed · approved by ${PEOPLE[S.t.resumedBy].name} at ${S.t.resumed}`, '', ['Open C7', () => go('cell', { id: 'c7' })]);
-  }
+  const u = me();
+  go(...u.home);
+  if (u.cl >= 3 || (current === 'cell' && params.id === 'c7')) return;
+  if (['held', 'paged'].includes(S.c7)) toast('C7 held · Arm A5 torque fault', 'rd', ['Open C7', () => go('cell', { id: 'c7' })]);
+  else if (S.c7 === 'resumed' && S.t.resumedBy !== S.user && S.t.requestedBy === S.user) toast(`C7 resumed · approved by ${nm(S.t.resumedBy)} at ${S.t.resumed}`, '', ['Open C7', () => go('cell', { id: 'c7' })]);
 }
 
 // ---------- overlays: toast, menu, modal
@@ -405,7 +441,7 @@ function modal(html, x, y, w, h) {
 
 // ---------- face pop-up (signing in, and signing an approval)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
+function faceFlow({ mode, need = 0, signTitle = '', signFoot = '', test = false }) {
   return new Promise(resolve => {
     closeLayer('.layer');
     const dim = document.createElement('div'); dim.className = 'dim layer';
@@ -439,7 +475,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
     const manual = () => {
       run++; viz.hold(); face.stopCamera(); setSt('scan');
       text('Choose who is holding the tablet', 'Manual fallback for the demo');
-      buttons([['Manasvi Noronha', () => success('manasvi')], ['Maitreyi Verma', () => success('maitreyi')], cancelBtn]);
+      buttons([...Object.values(PEOPLE).slice(0, 3).map(p => [p.full, () => success(p.id)]), cancelBtn]);
     };
     // Hidden fallback: tap the camera view three times.
     let taps = [];
@@ -460,8 +496,9 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
       buttons([]);
       $('ptxt').textContent = `MATCH · ${p.name.toUpperCase()}`;
       if (mode === 'login') {
-        const waiting = id === 'maitreyi' && S.c7 === 'requested';
-        text(p.name, `${p.roleLong} · face match`, waiting ? '1 request waiting · opening the floor' : id === 'maitreyi' ? 'Opening the floor' : 'Opening your cells');
+        const waiting = p.cl >= 3 && S.c7 === 'requested';
+        const opening = { floor: 'Opening the floor', cell: p.home[1].id === 'c7' ? 'Opening C7' : 'Opening your cells', materials: 'Opening materials' }[p.home[0]];
+        text(p.name, `${p.roleLong} · face match`, test ? 'Test only · not signed in' : waiting ? '1 request waiting · opening the floor' : opening);
       } else {
         text(signTitle, `Signed · ${p.name} · CL ${p.cl} · ${clock()}`, signFoot);
         $('psub').style.color = 'var(--or)';
@@ -498,7 +535,7 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
         $('pbar').style.width = `${Math.min(90, 4 + el / 200)}%`;
         if (d) {
           const best = m.findBestMatch(d.descriptor);
-          if (best.label !== 'unknown') {
+          if (best.label !== 'unknown' && PEOPLE[best.label]) {
             $('ptxt').textContent = `MATCHING · ${PEOPLE[best.label].name.toUpperCase()}`;
             n = last === best.label ? n + 1 : 1; last = best.label; unknownSince = 0;
             if (n >= 2 && el > 1200) return success(best.label);  // keep the scan on screen for a beat
@@ -516,30 +553,6 @@ function faceFlow({ mode, need = 0, signTitle = '', signFoot = '' }) {
   });
 }
 
-// ---------- setup screen loop
-let setupRun = 0, lastDet = null, setupViz = null;
-async function setupLoop() {
-  const my = ++setupRun;
-  const vid = document.getElementById('svid'), txt = document.getElementById('stxt');
-  setupViz?.stop(); setupViz = new ScanViz(document.getElementById('scam')); setupViz.start(vid);
-  try { await face.load(); if (my !== setupRun) return; txt.textContent = 'CAMERA'; await face.startCamera(vid); }
-  catch (e) { txt.textContent = 'CAMERA OR MODELS UNAVAILABLE'; return; }
-  while (my === setupRun) {
-    const d = await face.detect(vid).catch(() => null);
-    if (my !== setupRun) break;
-    lastDet = d;
-    setupViz.setDetection(d);
-    txt.textContent = d ? 'FACE FOUND' : 'LOOKING FOR A FACE';
-    const m = face.matcher(), out = document.getElementById('smatch');
-    if (out) {
-      if (!d) out.textContent = '—';
-      else if (!m) out.textContent = 'No samples yet';
-      else { const b = m.findBestMatch(d.descriptor); out.textContent = b.label === 'unknown' ? `Unknown · ${b.distance.toFixed(2)}` : `${PEOPLE[b.label].full} · ${b.distance.toFixed(2)}`; }
-    }
-    await sleep(80);
-  }
-}
-function stopSetup() { if (setupRun) { setupRun++; face.stopCamera(); setupViz?.stop(); setupViz = null; } }
 
 // ---------- line art: inline the Figma SVGs so the strokes can draw in and move
 const ART = {};
@@ -653,13 +666,13 @@ const A = {
   ack: () => toast('Acknowledged · logged to the passport'),
   'ack:c3': () => { S.acked['ack:c3'] = 1; save(); render(); },
   'ack:c6': () => { S.acked['ack:c6'] = 1; save(); render(); },
-  request() { S.c7 = 'requested'; S.t.requested = clock(); save(); render(); toast('Resume request sent to M. Verma', 'am'); },
+  request() { S.c7 = 'requested'; S.t.requested = clock(); S.t.requestedBy = S.user; save(); render(); toast(`Resume request sent to ${sup().name}`, 'am'); },
   async lockedResume() {
     const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: 'Supervisor sign-off on this tablet. Logged to the passport.' });
     if (id) resumeC7(id);
   },
   async approve() {
-    const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: 'Logged to the passport. M. Noronha notified.' });
+    const id = await faceFlow({ mode: 'sign', need: 3, signTitle: 'Resume C7', signFoot: `Logged to the passport. ${nm(S.t.requestedBy)} notified.` });
     if (id) { resumeC7(id); go('reports'); }
   },
   pause() { S.paused = !S.paused; save(); render(); toast(S.paused ? 'C1 paused · arms holding position' : 'C1 running', S.paused ? 'am' : ''); },
@@ -670,7 +683,7 @@ const A = {
       <button class="btn stop" style="${px(288, 168, 240, 64)};font-size:18px" data-x="no">Stop build</button>`, 680, 400, 560, 264);
     box.querySelectorAll('[data-x]').forEach(b => (b.onclick = () => { closeLayer('.layer'); if (b.classList.contains('stop')) toast('Stop is disabled in this prototype'); }));
   },
-  reorder() { S.reorder = true; S.t.reorder = clock(); save(); render(); toast(me().cl >= 3 ? 'Hardener reorder sent to stores' : 'Reorder request sent to M. Verma', 'am'); },
+  reorder() { S.reorder = true; S.t.reorder = clock(); save(); render(); toast(me().cl >= 3 ? 'Hardener reorder sent to stores' : `Reorder request sent to ${sup().name}`, 'am'); },
   halt: () => {
     const box = modal(`<div class="abs" style="${px(32, 28)};font:300 34px var(--sans)">Halt all cells?</div>
       <div class="abs op7" style="${px(32, 84, 496)};font:400 18px/1.4 var(--sans)">Every ring stops and parks its arms. Anyone can halt, even from the lock screen.</div>
@@ -688,30 +701,69 @@ const A = {
     overlay.append(dim, m);
     bands(overlay);
   },
-  sample(id) {
-    if (!lastDet) return toast('No face in view yet', 'am');
-    const n = face.addSample(id, lastDet.descriptor);
-    document.getElementById('n_' + id).textContent = n;
-    toast(`Sample ${n} saved for ${PEOPLE[id].full}`);
+  enroll(id) {
+    openEnroll({ face, ScanViz, ROLES, px, clr, esc, overlay, bands, closeLayer, sleep, people: () => PEOPLE, save: savePerson }, id);
   },
-  clearSamples(id) { face.clearSamples(id); document.getElementById('n_' + id).textContent = 0; toast(`Cleared ${PEOPLE[id].full}`); },
+  removePerson(id) {
+    const p = PEOPLE[id];
+    const box = modal(`<div class="abs" style="${px(32, 28)};font:300 34px var(--sans)">Remove ${esc(p.full)}?</div>
+      <div class="abs op7" style="${px(32, 84, 496)};font:400 18px/1.4 var(--sans)">Their face views are deleted from this tablet. They can be added again later.</div>
+      <button class="btn dk" style="${px(32, 168, 240, 64)};font-size:18px" data-x="no">Cancel</button>
+      <button class="btn stop" style="${px(288, 168, 240, 64)};font-size:18px" data-x="yes">Remove</button>`, 680, 400, 560, 264);
+    box.querySelectorAll('[data-x]').forEach(b => (b.onclick = () => {
+      closeLayer('.layer');
+      if (b.dataset.x !== 'yes') return;
+      dropPerson(id); if (S.user === id) { S.user = null; save(); }
+      render(); toast(`Removed ${p.full}`);
+    }));
+  },
+  async testFace() {
+    const id = await faceFlow({ mode: 'login', test: true });
+    if (id) toast(`Matched ${PEOPLE[id].full} · ${PEOPLE[id].roleLong}, clearance ${PEOPLE[id].cl}`);
+  },
   resetDemo() { resetDemo(); toast('Demo reset · C7 is held again'); },
-  // Safari and the home-screen app keep separate storage, so face samples can be copied across.
+  // Safari and the home-screen app keep separate storage, so people and their faces can be copied across.
   async faceCopy() {
-    const data = face.exportSamples();
-    if (data === '{}') return toast('No samples to copy yet', 'am');
-    try { await navigator.clipboard.writeText(data); toast('Face samples copied · open the other app and tap Paste faces'); }
+    const faces = face.enrolled();
+    if (!Object.keys(faces).length) return toast('No faces to copy yet', 'am');
+    const data = JSON.stringify({ swarm: 2, people: storedPeople(), faces, thumbs: thumbs() });
+    try { await navigator.clipboard.writeText(data); toast('Copied · open the other app, long-press SWARM, tap Paste faces'); }
     catch { toast('Copy failed · this browser blocked the clipboard', 'rd'); }
   },
   async facePaste() {
-    let data = '';
-    try { data = await navigator.clipboard.readText(); } catch { data = prompt('Paste the face samples here') || ''; }
-    const n = face.importSamples(data);
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch { text = prompt('Paste the copied faces here') || ''; }
+    let data = null; try { data = JSON.parse(text); } catch {}
+    if (data && data.swarm === 2) {
+      localStorage.setItem(PKEY, JSON.stringify({ ...storedPeople(), ...data.people }));
+      localStorage.setItem(TKEY, JSON.stringify({ ...thumbs(), ...data.thumbs }));
+      for (const id of Object.keys(data.faces)) face.clearSamples(id);
+      const n = face.importSamples(JSON.stringify(data.faces)) || 0;
+      loadPeople(); render(); return toast(`Pasted ${Object.keys(data.faces).length} people · ${n} views`);
+    }
+    const n = face.importSamples(text);
     if (n == null) return toast('Nothing to paste · copy faces in the other app first', 'am');
     render(); toast(`Pasted ${n} face samples`);
   },
-  setupDone: () => go(S.user ? 'floor' : 'idle'),
+  setupDone: () => (S.user && PEOPLE[S.user] ? go(...me().home) : go('idle')),
 };
+
+function savePerson(p, shots) {
+  putPerson(p);
+  face.clearSamples(p.id);
+  for (const sh of shots) face.addSample(p.id, sh.desc);
+  // keep a small avatar from the front view
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = c.height = 144;
+    c.getContext('2d').drawImage(img, 0, 0, 144, 144);
+    const t = thumbs(); t[p.id] = c.toDataURL('image/jpeg', 0.8); localStorage.setItem(TKEY, JSON.stringify(t));
+    if (current === 'setup') render();
+  };
+  img.src = shots[0].img;
+  render();
+  toast(`${p.full} saved · ${shots.length} views · ${ROLES[p.kind].roleLong}, clearance ${ROLES[p.kind].cl}`);
+}
 
 function resumeC7(id) {
   S.c7 = 'resumed'; S.t.resumed = clock(); S.t.resumedBy = id; save();
@@ -722,9 +774,10 @@ function scheduleTech() { clearTimeout(techTimer); techTimer = setTimeout(techCl
 function techClear() {
   clearTimeout(techTimer);
   if (S.c7 !== 'paged') return;
-  S.c7 = 'cleared'; S.t.cleared = clock(); save();
+  const byMe = me() && me().kind === 'maintenance';
+  S.c7 = 'cleared'; S.t.cleared = clock(); S.t.clearedBy = byMe ? S.user : 'tech'; save();
   if (current === 'cell' && params.id === 'c7') render();
-  if (S.user) toast('D. Chen cleared A5 · ready to resume', 'am', current === 'cell' && params.id === 'c7' ? null : ['Open C7', () => go('cell', { id: 'c7' })]);
+  if (S.user) toast(byMe ? 'A5 cleared · logged to the passport' : 'D. Chen cleared A5 · ready to resume', 'am', current === 'cell' && params.id === 'c7' ? null : ['Open C7', () => go('cell', { id: 'c7' })]);
 }
 
 screenEl.addEventListener('click', e => {
@@ -746,7 +799,7 @@ function fromHash() {
   S.user = PEOPLE[user] ? user : null;
   if (C7_STATES.includes(st)) {
     S.c7 = st;
-    S.t = { paged: '14:33', cleared: '14:41', requested: '14:42', resumed: '14:44', resumedBy: 'maitreyi' };
+    S.t = { paged: '14:33', cleared: '14:41', requested: '14:42', requestedBy: 'maitreyi', resumed: '14:44', resumedBy: 'manasvi' };
   }
   save();
   go(scr || 'idle', arg ? { id: arg } : {});
@@ -755,5 +808,5 @@ function fromHash() {
 addEventListener('hashchange', fromHash);
 fit();
 if (S.c7 === 'paged') scheduleTech();
-if (!fromHash()) go(S.user ? (S.user === 'maitreyi' ? 'floor' : 'cell') : 'idle', S.user === 'manasvi' ? { id: 'c1' } : {});
+if (!fromHash()) { if (S.user && PEOPLE[S.user]) go(...me().home); else { S.user = null; go('idle'); } }
 face.load().catch(() => {});  // warm up the models in the background
